@@ -1,0 +1,24 @@
+[
+  {
+    "id": "rosengarten",
+    "naam": "Rosengarten & Latemar",
+    "subtitel": "Dolomieten, Zuid-Tirol / Trentino",
+    "bbox": [
+      11.4,
+      46.33,
+      11.98,
+      46.62
+    ]
+  },
+  {
+    "id": "dachstein",
+    "naam": "Dachstein",
+    "subtitel": "Steiermark / Oberösterreich / Salzburg",
+    "bbox": [
+      13.4,
+      47.36,
+      14.05,
+      47.64
+    ]
+  }
+]

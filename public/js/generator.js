@@ -7,6 +7,7 @@
 // (Dijkstra) en zoeken daarna met diepte-eerst naar reeksen waarvan elke dag
 // binnen de uren past. Elke reeks krijgt een score met losse, uitlegbare delen.
 import { dijkstra, kostenVoor, padNaar } from './graaf.js'
+import { ferrataTrajecten, dagtochten } from './ontdek.js'
 import { padStats } from './etappe.js'
 import { tijdTekst } from './tijd.js'
 import { ferrataLabel } from './graad.js'
@@ -40,21 +41,46 @@ export function genereer(g, huts, dal, start, opts, profiel) {
   const vanStart = dijkstra(g, kosten, [{ n: start.n }], { max: maxKost })
   const vanHut = new Map()
   for (const h of kandidaten) vanHut.set(h.id, dijkstra(g, kosten, [{ n: h.n }], { max: maxKost }))
+  const naarHut = new Map()
+  if (p.modus !== 'wandel') for (const h of kandidaten) naarHut.set(h.id, dijkstra(g, kosten, [{ n: h.n }], { terug: true, max: maxKost }))
+  const traj = p.modus !== 'wandel' ? ferrataTrajecten(g, p) : []
   const naarEind = dijkstra(g, kosten, eindKnopen.map((n) => ({ n })), { terug: true, max: maxKost * (nachten + 1) })
 
-  // Pad en cijfers per paar, pas berekend als een reeks ze nodig heeft.
+  // Mogelijke etappes van A (of het startpunt) naar hut B: de snelste route, en in
+  // ferrata- en combi-tochten ook een variant die bewust via een ferrata loopt
+  // (heen → ingang → ferrata → uitgang → hut), als die niet absurd veel omweg is.
   const cache = new Map()
-  const etappe = (bron, brKey, doelKnoop, a, b, doelId) => {
-    const k = `${brKey}>${doelId}`
+  const opties = (bron, brKey, a, b) => {
+    const k = `${brKey}>${b.id}`
     if (cache.has(k)) return cache.get(k)
-    let r = null
-    if (Number.isFinite(bron.dist[doelKnoop])) {
-      const codes = padNaar(g, bron.prev, doelKnoop)
-      const s = padStats(g, codes, p, { extraM: (a?.nd || 0) + (b?.nd || 0) })
-      r = { codes, s }
+    const lijst = []
+    const extra = (a?.nd || 0) + (b?.nd || 0)
+    let normaal = null
+    if (Number.isFinite(bron.dist[b.n])) {
+      const codes = padNaar(g, bron.prev, b.n)
+      normaal = { codes, s: padStats(g, codes, p, { extraM: extra }), soort: 'normaal' }
+      lijst.push(normaal)
     }
-    cache.set(k, r)
-    return r
+    const terugB = naarHut.get(b.id)
+    if (terugB) {
+      let beste = null
+      for (const gr of traj) {
+        for (const [sl, t] of gr.trajecten) {
+          if (t.lengte < FERRATA_MIN_M) continue
+          const [x, y] = sl.split('>').map(Number)
+          const tot = bron.dist[x] + t.kost + terugB.dist[y]
+          if (Number.isFinite(tot) && tot <= maxKost && (!beste || tot < beste.tot)) beste = { tot, x, y, t }
+        }
+      }
+      if (beste) {
+        const codes = [...padNaar(g, bron.prev, beste.x), ...beste.t.codes, ...padNaar(g, terugB.prev, beste.y, true)]
+        const s = padStats(g, codes, p, { extraM: extra })
+        const nuttig = s.ferrata && s.ferrataM >= FERRATA_MIN_M && (!normaal || (normaal.s.ferrataM < FERRATA_MIN_M && s.uren <= normaal.s.uren * 1.7 + 1))
+        if (nuttig) lijst.push({ codes, s, soort: 'ferrata' })
+      }
+    }
+    cache.set(k, lijst)
+    return lijst
   }
   // Etappe van de laatste hut naar het eindpunt: het dichtstbijzijnde eind via de terug-zoekopdracht.
   const naarEindEtappe = (h) => {
@@ -87,12 +113,13 @@ export function genereer(g, huts, dal, start, opts, profiel) {
       if (!Number.isFinite(bron.dist[h.n])) continue
       // Nog te ver van het eindpunt voor de resterende dagen? Dan hoeven we niet verder.
       if (!(naarEind.dist[h.n] <= maxKost * resterend)) continue
-      const e = etappe(bron, brKey, h.n, brHut, h, h.id)
-      if (!e || e.s.uren > o.maxUurPerDag || e.s.uren < o.minUurPerDag) continue
-      if (e.s.hoogste != null && e.s.hoogste > o.maxHoogte) continue
-      pad.push(h)
-      dfs(diepte + 1, vanHut.get(h.id), h.id, h, [...tot, e])
-      pad.pop()
+      for (const e of opties(bron, brKey, brHut, h)) {
+        if (e.s.uren > o.maxUurPerDag || e.s.uren < o.minUurPerDag) continue
+        if (e.s.hoogste != null && e.s.hoogste > o.maxHoogte) continue
+        pad.push(h)
+        dfs(diepte + 1, vanHut.get(h.id), h.id, h, [...tot, e])
+        pad.pop()
+      }
     }
   }
   if (nachten < 1) return { tochten: [], opmerking: 'Kies minstens 2 dagen.' }
@@ -136,13 +163,14 @@ function kmTussen(g, n1, n2) {
 
 /** Voldoet de reeks aan het tochttype, en hoe goed is hij? */
 function beoordeel(g, r, o, p) {
+  const afw = (w) => { if (globalThis.__afw) globalThis.__afw[w] = (globalThis.__afw[w] || 0) + 1; return null }
   const st = r.etappes.map((e) => e.s)
   const metFerrata = st.map((s) => s.ferrata && s.ferrataM >= FERRATA_MIN_M)
   const aantalF = metFerrata.filter(Boolean).length
   const type = p.modus
-  if (type === 'wandel' && aantalF > 0) return null
-  if (type === 'ferrata' && aantalF < Math.ceil(st.length / 2)) return null
-  if (type === 'combi' && (aantalF < 1 || aantalF === st.length)) return null
+  if (type === 'wandel' && aantalF > 0) return afw('wandel-met-ferrata')
+  if (type === 'ferrata' && aantalF < Math.ceil(st.length / 2)) return afw('te-weinig-ferrata')
+  if (type === 'combi' && (aantalF < 1 || aantalF === st.length)) return afw(aantalF < 1 ? 'geen-ferrata' : 'alles-ferrata')
 
   // Overlap: hoeveel van een etappe loopt je al eerder gelopen hebt (heen-en-terug)?
   const gezien = new Set()
@@ -158,7 +186,7 @@ function beoordeel(g, r, o, p) {
     for (const c of e.codes) gezien.add(c >> 1)
   }
   const overlap = totaalM ? dubbel / totaalM : 0
-  if (overlap > 0.4) return null
+  if (overlap > 0.4) return afw('overlap')
 
   const doel = o.maxUurPerDag * 0.8
   const balans = 1 - Math.min(1, st.reduce((s, x) => s + Math.abs(x.uren - doel) / doel, 0) / st.length)
@@ -213,9 +241,10 @@ function opmaken(g, b, start, o, p) {
     eind: { n: b.eindKnoop, lon: g.nx[b.eindKnoop], lat: g.ny[b.eindKnoop] },
     huts: b.huts.map((h) => h.id),
     hutNamen: b.huts.map((h) => h.naam),
-    etappes: b.etappes.map((e, i) => ({ van: i === 0 ? start.naam : b.huts[i - 1].naam, naar: i < b.huts.length ? b.huts[i].naam : 'Eindpunt', stats: e.s, codes: e.codes })),
+    etappes: b.etappes.map((e, i) => ({ soort: e.soort || 'normaal', van: i === 0 ? start.naam : b.huts[i - 1].naam, naar: i < b.huts.length ? b.huts[i].naam : 'Eindpunt', stats: e.s, codes: e.codes })),
     totaal,
     score: Math.round(b.score),
+    tips: p.modus === 'wandel' ? [] : b.huts.map((h) => ({ hut: h.id, naam: h.naam, tochten: dagtochten(g, h, p, { maxUren: Math.min(8, o.maxUurPerDag + 1) }).filter((d) => !d.grensOverschreden).slice(0, 3).map(({ codes: _codes, ...rest }) => rest) })).filter((t) => t.tochten.length),
     redenen,
   }
 }

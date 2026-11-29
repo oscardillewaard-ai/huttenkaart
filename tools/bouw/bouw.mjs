@@ -47,6 +47,9 @@ const POI_SOORT = (t) => {
   return null
 }
 
+await mkdir(join(ROOT, 'public/data'), { recursive: true })
+await writeFile(join(ROOT, 'public/data/regios.json'), JSON.stringify(regios, null, 2))
+
 for (const regio of lijst) {
   console.log(`\n=== ${regio.id} ===`)
   const b = regio.bbox

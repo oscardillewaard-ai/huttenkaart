@@ -1,7 +1,7 @@
 // Ontdekken: huttennetwerk, bereik en ferrata-dagtochten per hut.
 // Puur rekenwerk bovenop graaf.js en etappe.js.
 import { F_ONBEKEND, rangVanCode } from './graad.js'
-import { dijkstra, kostenVoor, padNaar } from './graaf.js'
+import { dijkstra, kostenVoor, padNaar, profielSleutel } from './graaf.js'
 import { padStats } from './etappe.js'
 
 /** Huttenlijst die we kunnen plannen: aan het pad gesnapt, bemand (tenzij gevraagd), niet te hoog. */
@@ -26,7 +26,7 @@ const kort = (s) => ({
  * kunt bereiken zonder dwars door een andere hut te lopen (`barriere`).
  * Geeft verbindingen {a, b, ab, ba?} met cijfers per richting.
  */
-export function huttenNetwerk(g, huts, p, { maxUren = 6, barriere = true } = {}) {
+export function huttenNetwerk(g, huts, p, { maxUren = 6, barriere = true, snoei = true } = {}) {
   const kosten = kostenVoor(g, p)
   const vlag = new Uint8Array(g.n)
   if (barriere) for (const h of huts) vlag[h.n] = 1
@@ -44,7 +44,32 @@ export function huttenNetwerk(g, huts, p, { maxUren = 6, barriere = true } = {})
       v[a.id === v.a ? 'ab' : 'ba'] = kort(s)
     }
   }
-  return [...paren.values()]
+  const lijst = [...paren.values()]
+  return snoei ? snoeiOmwegen(lijst, huts) : lijst
+}
+
+/**
+ * Haalt verbindingen weg die eigenlijk een omweg zijn: loop je van A naar C
+ * bijna even snel via hut B (A→B plus B→C ≤ 1,2 × A→C), dan is A–C overbodig en
+ * maakt het netwerk alleen onleesbaar. Alle hutten blijven bereikbaar.
+ */
+function snoeiOmwegen(lijst, huts) {
+  const tijd = new Map()
+  const t = (v) => Math.min(v.ab?.uren ?? Infinity, v.ba?.uren ?? Infinity)
+  for (const v of lijst) {
+    tijd.set(`${v.a}|${v.b}`, t(v))
+    tijd.set(`${v.b}|${v.a}`, t(v))
+  }
+  return lijst.filter((v) => {
+    const tv = t(v)
+    for (const h of huts) {
+      if (h.id === v.a || h.id === v.b) continue
+      const t1 = tijd.get(`${v.a}|${h.id}`)
+      const t2 = tijd.get(`${h.id}|${v.b}`)
+      if (t1 !== undefined && t2 !== undefined && t1 + t2 <= tv * 1.2) return false
+    }
+    return true
+  })
 }
 
 /** Welke hutten liggen binnen `maxUren` van een hut (of een knoop)? Gesorteerd op tijd. */
@@ -126,6 +151,64 @@ export function ferrataGroepen(g) {
   return uit
 }
 
+/**
+ * Voor elke ferrata-groep de kortste weg tussen elk paar ingangen, binnen de
+ * graad-limiet van het profiel (te zware bogen zijn dan verboden). Per profiel
+ * één keer uitgerekend. Resultaat: [{...groep, trajecten: Map("a>b" → {kost, codes})}].
+ */
+export function ferrataTrajecten(g, p) {
+  const sleutel = profielSleutel(p)
+  g._ferrataTraj ??= new Map()
+  if (g._ferrataTraj.has(sleutel)) return g._ferrataTraj.get(sleutel)
+  const kosten = kostenVoor(g, p)
+  const E = g.E
+  const uit = []
+  for (const gr of ferrataGroepen(g)) {
+    // Kleine, lokale Dijkstra over alleen de bogen van deze groep.
+    const adj = new Map()
+    for (const e of gr.bogen) {
+      for (const code of [e * 2, e * 2 + 1]) {
+        const van = g.van(code)
+        const l = adj.get(van) ?? []
+        adj.set(van, l)
+        l.push(code)
+      }
+    }
+    const trajecten = new Map()
+    for (const a of gr.ingangen) {
+      const dist = new Map([[a, 0]])
+      const prev = new Map()
+      const open = [[0, a]]
+      while (open.length) {
+        open.sort((x, y) => x[0] - y[0])
+        const [d, u] = open.shift()
+        if (d > dist.get(u)) continue
+        for (const code of adj.get(u) ?? []) {
+          const c = kosten[code]
+          if (c === Infinity) continue
+          const v = g.naar(code)
+          const nd = d + c
+          if (nd < (dist.get(v) ?? Infinity)) {
+            dist.set(v, nd)
+            prev.set(v, code)
+            open.push([nd, v])
+          }
+        }
+      }
+      for (const b of gr.ingangen) {
+        if (b === a || !dist.has(b)) continue
+        const codes = []
+        for (let v = b; v !== a; v = g.van(prev.get(v))) codes.push(prev.get(v))
+        const ordenen = codes.reverse()
+        trajecten.set(`${a}>${b}`, { kost: dist.get(b), codes: ordenen, lengte: ordenen.reduce((som, c) => som + E.l[c >> 1], 0) })
+      }
+    }
+    if (trajecten.size) uit.push({ ...gr, trajecten })
+  }
+  g._ferrataTraj.set(sleutel, uit)
+  return uit
+}
+
 const ALLE_FERRATA = { modus: 'ferrata', maxFerrata: 6, maxSac: 6, onbekendFerrata: true, wegen: true, ferrataVoorkeur: 1, tempo: 1 }
 
 /**
@@ -136,35 +219,26 @@ const ALLE_FERRATA = { modus: 'ferrata', maxFerrata: 6, maxSac: 6, onbekendFerra
  */
 export function dagtochten(g, hut, p, { maxUren = 9 } = {}) {
   const wandel = { ...p, modus: 'wandel', maxFerrata: null }
-  const heen = dijkstra(g, kostenVoor(g, wandel), [{ n: hut.n }], { max: maxUren * 1.3 })
-  const terug = dijkstra(g, kostenVoor(g, wandel), [{ n: hut.n }], { max: maxUren * 1.3, terug: true })
-  const kostFerrata = kostenVoor(g, ALLE_FERRATA)
+  const kosten = kostenVoor(g, wandel)
+  const heen = dijkstra(g, kosten, [{ n: hut.n }], { max: maxUren * 1.3 })
+  const terug = dijkstra(g, kosten, [{ n: hut.n }], { max: maxUren * 1.3, terug: true })
   const uit = []
-  for (const gr of ferrataGroepen(g)) {
-    const kansen = gr.ingangen.filter((n) => Number.isFinite(heen.dist[n]) || Number.isFinite(terug.dist[n]))
-    if (!kansen.length) continue
+  for (const gr of ferrataTrajecten(g, ALLE_FERRATA)) {
     let beste = null
-    for (const a of gr.ingangen) {
-      if (!Number.isFinite(heen.dist[a])) continue
-      const binnen = dijkstra(g, kostFerrata, [{ n: a }], { alleenFerrata: true })
-      for (const b of gr.ingangen) {
-        if (b === a || !Number.isFinite(binnen.dist[b]) || !Number.isFinite(terug.dist[b])) continue
-        const totaal = heen.dist[a] + binnen.dist[b] + terug.dist[b]
-        if (!beste || totaal < beste.totaal) beste = { totaal, a, b, binnen }
-      }
+    for (const [sl, t] of gr.trajecten) {
+      const [a, b] = sl.split('>').map(Number)
+      if (!Number.isFinite(heen.dist[a]) || !Number.isFinite(terug.dist[b])) continue
+      const totaal = heen.dist[a] + t.kost + terug.dist[b]
+      if (!beste || totaal < beste.totaal) beste = { totaal, a, b, t }
     }
     if (!beste || beste.totaal > maxUren * 1.3) continue
-    const codes = [
-      ...padNaar(g, heen.prev, beste.a),
-      ...padNaar(g, beste.binnen.prev, beste.b),
-      ...padNaar(g, terug.prev, beste.b, true),
-    ]
+    const codes = [...padNaar(g, heen.prev, beste.a), ...beste.t.codes, ...padNaar(g, terug.prev, beste.b, true)]
     const s = padStats(g, codes, { ...p, maxFerrata: 6 }, { extraM: (hut.nd || 0) * 2 })
     if (s.uren > maxUren) continue
     uit.push({
       ferrataId: gr.id, naam: gr.naam, rang: gr.rang, onbekend: gr.onbekend, ferrataM: gr.lengte, uren: s.uren, afstand: s.afstand, op: s.op, af: s.af,
       grensOverschreden: p.maxFerrata != null && gr.rang != null && gr.rang > p.maxFerrata,
-      ingang: g.lonlat(beste.a), uitgang: g.lonlat(beste.b),
+      ingang: g.lonlat(beste.a), uitgang: g.lonlat(beste.b), codes,
     })
   }
   return uit.sort((x, y) => x.uren - y.uren)

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Huttenkaart: meerdaagse huttentochten in de Alpen ontdekken en plannen, met via ferrata's en wandelpaden." />
+    <meta name="theme-color" content="#2f6b4f" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Huttenkaart" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="vendor/leaflet.css" />
+    <link rel="stylesheet" href="styles.css" />
+    <title>Huttenkaart</title>
+  </head>
+  <body>
+    <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
+      <symbol id="i-kaart" viewBox="0 0 24 24"><path d="M3.5 6.6 9 4.2l6 2.4 5.5-2.4v13.2L15 19.8l-6-2.4-5.5 2.4z"/><path d="M9 4.2v13.2M15 6.6v13.2"/></symbol>
+      <symbol id="i-ontdek" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="m15.6 8.4-2 5.2-5.2 2 2-5.2z"/></symbol>
+      <symbol id="i-tocht" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8.2 18h6.3a3.3 3.3 0 0 0 0-6.6H9.5a3.3 3.3 0 0 1 0-6.6h6.3"/></symbol>
+      <symbol id="i-meer" viewBox="0 0 24 24"><path d="M4 7h9M17.5 7H20M4 12h2.5M11 12h9M4 17h10.5M19 17h1"/><circle cx="15.2" cy="7" r="2.2"/><circle cx="8.8" cy="12" r="2.2"/><circle cx="16.8" cy="17" r="2.2"/></symbol>
+      <symbol id="i-lagen" viewBox="0 0 24 24"><path d="m12 4 8.5 4.5L12 13 3.5 8.5z"/><path d="m3.5 12.5 8.5 4.5 8.5-4.5M3.5 16.5 12 21l8.5-4.5"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-pijl-op" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></symbol>
+      <symbol id="i-pijl-neer" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6"/></symbol>
+      <symbol id="i-gpx" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></symbol>
+      <symbol id="i-prullenbak" viewBox="0 0 24 24"><path d="M4 7.2h16M9.2 7.2V4.4h5.6v2.8M6.3 7.2l1 12.6h9.4l1-12.6M10.1 11v5.4M13.9 11v5.4"/></symbol>
+      <symbol id="i-telefoon" viewBox="0 0 24 24"><path d="M6.5 4h3l1.5 4-2 1.3a10 10 0 0 0 5.7 5.7L16 13l4 1.5v3a2 2 0 0 1-2 2A13.5 13.5 0 0 1 4.5 6a2 2 0 0 1 2-2z"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M10.2 13.8a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M13.8 10.2a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/></symbol>
+      <symbol id="i-zoek" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></symbol>
+    </svg>
+
+    <div id="app">
+      <div id="kaart" aria-label="Kaart"></div>
+
+      <header id="boven">
+        <button class="chip" id="gebied-knop" aria-haspopup="dialog"><span id="gebied-naam">Gebied</span><svg class="ic"><use href="#i-pijl-neer" /></svg></button>
+        <div class="spacer"></div>
+        <button class="chip chip--icoon" id="lagen-knop" aria-label="Lagen en legenda"><svg class="ic"><use href="#i-lagen" /></svg></button>
+      </header>
+      <div id="status" role="status" aria-live="polite" hidden></div>
+
+      <section id="paneel" class="paneel" hidden aria-live="polite">
+        <div class="paneel__kop">
+          <h2 id="paneel-titel" tabindex="-1"></h2>
+          <button class="knop knop--ghost knop--icoon" id="paneel-dicht" aria-label="Sluiten"><svg class="ic"><use href="#i-x" /></svg></button>
+        </div>
+        <div id="paneel-inhoud"></div>
+      </section>
+
+      <nav id="nav" aria-label="Hoofdmenu">
+        <button data-tab="kaart" aria-current="page"><svg class="ic"><use href="#i-kaart" /></svg><span>Kaart</span></button>
+        <button data-tab="ontdek"><svg class="ic"><use href="#i-ontdek" /></svg><span>Ontdek</span></button>
+        <button data-tab="tocht"><svg class="ic"><use href="#i-tocht" /></svg><span>Tocht</span><i id="tocht-teller" hidden></i></button>
+        <button data-tab="meer"><svg class="ic"><use href="#i-meer" /></svg><span>Meer</span></button>
+      </nav>
+      <div id="toast" role="status" aria-live="polite" hidden></div>
+    </div>
+
+    <script src="vendor/leaflet.js"></script>
+    <script type="module" src="js/app.js"></script>
+  </body>
+</html>
