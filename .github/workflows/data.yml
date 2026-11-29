@@ -1,0 +1,37 @@
+# Gebiedspakketten verversen uit OpenStreetMap (met de hand te starten).
+# Zet het resultaat in een nieuwe branch; open daar zelf een pull request van na het bekijken van de diff.
+name: Data verversen
+
+on:
+  workflow_dispatch:
+    inputs:
+      gebieden:
+        description: 'Gebied-id\'s, spatie-gescheiden (leeg = alle)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  bouw:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node tools/bouw/bouw.mjs ${{ inputs.gebieden }}
+        env:
+          OVERPASS_URL: https://overpass-api.de/api/interpreter
+      - run: npm test
+      - name: Branch pushen
+        run: |
+          git config user.name "huttenkaart-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git checkout -b "chore/data-$(date +%Y%m%d)-${{ github.run_number }}"
+          git add public/data
+          git commit -m "chore: gebiedspakketten ververst"
+          git push -u origin HEAD

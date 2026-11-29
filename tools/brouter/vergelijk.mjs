@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Graaf, STANDAARD_PROFIEL } from '../../public/js/graaf.js'
-import { ferrataGroepen, ferrataTrajecten } from '../../public/js/ontdek.js'
+import { ferrataTrajecten } from '../../public/js/ontdek.js'
 import { routeVia, padLijn } from '../../public/js/etappe.js'
 import { afstand, opLijnstuk } from '../../public/js/geo.js'
 import { ferrataLabel } from '../../public/js/graad.js'
