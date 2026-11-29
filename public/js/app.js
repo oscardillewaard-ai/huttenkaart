@@ -29,6 +29,7 @@ let kaart = null
 let regios = []
 let pack = null // het geladen gebied
 let tab = 'kaart'
+let paneelHoog = false
 let paneel = null // {modus, arg}
 let huidig = null // de tocht die open staat
 let berekend = null
@@ -166,18 +167,21 @@ function openTocht(id) {
   altAan = false
   opslaan()
   herbereken()
-  zoomOpTocht()
   gaNaarTab('tocht')
+  zoomOpTocht()
 }
+
+const paneelRuimte = () => ($('#paneel').hidden ? 20 : $('#paneel').offsetHeight + 20)
 
 function zoomOpTocht() {
   if (!berekend) return
   const pts = berekend.etappes.flatMap((e) => e.segmenten?.flatMap((s) => s.lijn) || [])
-  if (pts.length) kaart.pas(pts, { paddingBottomRight: [20, 260] })
+  if (pts.length) kaart.pas(pts, { paddingBottomRight: [20, paneelRuimte()], paddingTopLeft: [20, 70] })
 }
 
 // ---------------- Panelen ----------------
 function open(modus, arg, { hoog = false } = {}) {
+  paneelHoog = hoog
   paneel = { modus, arg, hoog }
   renderPaneel({ focus: true })
 }
@@ -229,7 +233,10 @@ function renderPaneel({ focus = false, behoudScroll = false } = {}) {
   $('#paneel-titel').textContent = titel(paneel)
   inh.innerHTML = html
   el.hidden = false
-  el.classList.toggle('paneel--hoog', !!paneel.hoog)
+  el.classList.toggle('paneel--hoog', paneelHoog)
+  const stand = $('#paneel-stand')
+  stand.setAttribute('aria-expanded', String(paneelHoog))
+  stand.setAttribute('aria-label', paneelHoog ? 'Paneel kleiner maken' : 'Paneel groter maken')
   inh.scrollTop = behoudScroll ? scroll : 0
   naRender()
   if (focus) $('#paneel-titel').focus({ preventScroll: true })
@@ -278,8 +285,8 @@ function gaNaarTab(t) {
     paneel = null
     $('#paneel').hidden = true
     kiesModus = null
-  } else if (t === 'ontdek') open('ontdek', null, { hoog: true })
-  else if (t === 'tocht') open('tocht', null, { hoog: true })
+  } else if (t === 'ontdek') open('ontdek', null)
+  else if (t === 'tocht') open('tocht', null)
   else if (t === 'meer') open('meer', null, { hoog: true })
 }
 
@@ -360,7 +367,7 @@ function kiesPunt(punt) {
     ontdek.startPunt = punt
     ontdek.zoek = punt.naam
     ontdek.zoekLijst = []
-    open('ontdek', null, { hoog: true })
+    open('ontdek', null)
     toast(`Start: ${punt.naam}`)
     return true
   }
@@ -472,13 +479,16 @@ function openVoorstel(i) {
   const lus = S.apparaat.opties.vorm === 'lus'
   const start = ontdek.startPunt
   const eind = lus ? start : { type: 'punt', id: null, naam: 'Eindpunt', lon: +t.eind.lon.toFixed(5), lat: +t.eind.lat.toFixed(5) }
-  const plan = schoonPlan({ start, huts: t.huts, eind, vias: {} })
+  // Een ferrata-etappe krijgt een via-punt op de ferrata, zodat de route er ook na herberekenen overheen loopt.
+  const vias = {}
+  t.etappes.forEach((e, i) => { if (e.via) vias[i] = [e.via] })
+  const plan = schoonPlan({ start, huts: t.huts, eind, vias })
   const dagen = t.etappes.length
   nieuweConcept(plan, `${start.naam.split(' - ')[0]}: ${dagen} dagen`)
   huidig.profiel = { ...S.apparaat.profiel }
   herbereken()
-  zoomOpTocht()
   gaNaarTab('tocht')
+  zoomOpTocht()
 }
 
 // ---------------- Delen, GPX en back-up ----------------
@@ -625,14 +635,14 @@ const acties = {
     zorgVoorTocht()
     actieveEtappe = 0
     herbereken()
-    zoomOpTocht()
     gaNaarTab('tocht')
+    zoomOpTocht()
   },
   'verbinding-toon': (d) => {
     const v = { huts: [d.a, d.b] }
     const tmp = berekenTocht(pack.g, pack.data, { start: null, huts: v.huts, eind: null, vias: {} }, S.apparaat.profiel, { alternatieven: false })
     kaart.toonTocht(tmp.etappes, { actief: null })
-    kaart.pas(tmp.etappes.flatMap((e) => e.segmenten?.flatMap((s) => s.lijn) || []), { paddingBottomRight: [20, 260] })
+    kaart.pas(tmp.etappes.flatMap((e) => e.segmenten?.flatMap((s) => s.lijn) || []), { paddingBottomRight: [20, paneelRuimte()], paddingTopLeft: [20, 70] })
     sluitPaneel()
   },
   'start-kies': (d) => {
@@ -672,7 +682,7 @@ const acties = {
     tekenTocht()
     renderPaneel({ behoudScroll: true })
     const pts = berekend.etappes[i]?.segmenten?.flatMap((s) => s.lijn)
-    if (actieveEtappe != null && pts) kaart.pas(pts, { paddingBottomRight: [20, 300] })
+    if (actieveEtappe != null && pts) kaart.pas(pts, { paddingBottomRight: [20, paneelRuimte()], paddingTopLeft: [20, 70] })
   },
   'alt-toon': () => { altAan = !altAan; tekenTocht(); renderPaneel({ behoudScroll: true }) },
   'vias-wis': (d) => wijzigPlan((p) => { delete p.vias[Number(d.i)] }),
@@ -704,11 +714,12 @@ const acties = {
 }
 
 document.addEventListener('click', (ev) => {
-  const t = ev.target.closest('[data-actie], [data-toast], #lagen-knop, #gebied-knop, #paneel-dicht, #nav button')
+  const t = ev.target.closest('[data-actie], [data-toast], #lagen-knop, #gebied-knop, #paneel-dicht, #paneel-stand, #nav button')
   if (!t) return
   if (t.id === 'lagen-knop') return open('lagen', null)
   if (t.id === 'gebied-knop') return open('gebied', null)
   if (t.id === 'paneel-dicht') return sluitPaneel()
+  if (t.id === 'paneel-stand') { paneelHoog = !paneelHoog; return renderPaneel({ behoudScroll: true }) }
   if (t.dataset.tab && t.closest('#nav')) return gaNaarTab(t.dataset.tab)
   if (t.dataset.toast) { const a = toast.actie; $('#toast').hidden = true; if (a?.id === 'tocht') gaNaarTab('tocht'); return }
   const f = acties[t.dataset.actie]

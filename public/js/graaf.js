@@ -129,13 +129,15 @@ export const STANDAARD_PROFIEL = Object.freeze({
 
 export const profielSleutel = (p) => JSON.stringify([p.modus, p.maxFerrata, p.maxSac, p.onbekendFerrata, p.wegen, p.ferrataVoorkeur, p.tempo])
 
-/** Mag een boog in dit profiel? (ferrata-limiet en T-limiet). */
+/** Mag een boog in dit profiel? Ferrata's: de ferrata-limiet; gewone paden: de T-limiet. */
 export function boogToegestaan(g, e, p) {
   const f = g.E.f[e]
   if (f) {
     if (p.modus === 'wandel' || p.maxFerrata == null) return false
     if (f === F_ONBEKEND) return !!p.onbekendFerrata
-    if (rangVanCode(f) > p.maxFerrata) return false
+    // Voor een ferrata beslist de ferrata-graad, niet de T-graad: ferrata's zijn in OSM vaak T4–T6
+    // getagd, ongeacht hoe makkelijk ze zijn. De T-limiet geldt alleen voor gewone paden.
+    return rangVanCode(f) <= p.maxFerrata
   }
   const s = g.E.s[e]
   if (s && s > p.maxSac) return false

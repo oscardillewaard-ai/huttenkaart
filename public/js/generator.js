@@ -163,14 +163,13 @@ function kmTussen(g, n1, n2) {
 
 /** Voldoet de reeks aan het tochttype, en hoe goed is hij? */
 function beoordeel(g, r, o, p) {
-  const afw = (w) => { if (globalThis.__afw) globalThis.__afw[w] = (globalThis.__afw[w] || 0) + 1; return null }
   const st = r.etappes.map((e) => e.s)
   const metFerrata = st.map((s) => s.ferrata && s.ferrataM >= FERRATA_MIN_M)
   const aantalF = metFerrata.filter(Boolean).length
   const type = p.modus
-  if (type === 'wandel' && aantalF > 0) return afw('wandel-met-ferrata')
-  if (type === 'ferrata' && aantalF < Math.ceil(st.length / 2)) return afw('te-weinig-ferrata')
-  if (type === 'combi' && (aantalF < 1 || aantalF === st.length)) return afw(aantalF < 1 ? 'geen-ferrata' : 'alles-ferrata')
+  if (type === 'wandel' && aantalF > 0) return null
+  if (type === 'ferrata' && aantalF < Math.ceil(st.length / 2)) return null
+  if (type === 'combi' && (aantalF < 1 || aantalF === st.length)) return null
 
   // Overlap: hoeveel van een etappe loopt je al eerder gelopen hebt (heen-en-terug)?
   const gezien = new Set()
@@ -186,7 +185,7 @@ function beoordeel(g, r, o, p) {
     for (const c of e.codes) gezien.add(c >> 1)
   }
   const overlap = totaalM ? dubbel / totaalM : 0
-  if (overlap > 0.4) return afw('overlap')
+  if (overlap > 0.4) return null
 
   const doel = o.maxUurPerDag * 0.8
   const balans = 1 - Math.min(1, st.reduce((s, x) => s + Math.abs(x.uren - doel) / doel, 0) / st.length)
@@ -241,10 +240,23 @@ function opmaken(g, b, start, o, p) {
     eind: { n: b.eindKnoop, lon: g.nx[b.eindKnoop], lat: g.ny[b.eindKnoop] },
     huts: b.huts.map((h) => h.id),
     hutNamen: b.huts.map((h) => h.naam),
-    etappes: b.etappes.map((e, i) => ({ soort: e.soort || 'normaal', van: i === 0 ? start.naam : b.huts[i - 1].naam, naar: i < b.huts.length ? b.huts[i].naam : 'Eindpunt', stats: e.s, codes: e.codes })),
+    etappes: b.etappes.map((e, i) => ({ soort: e.soort || 'normaal', via: e.soort === 'ferrata' ? ferrataViaPunt(g, e.codes) : null, van: i === 0 ? start.naam : b.huts[i - 1].naam, naar: i < b.huts.length ? b.huts[i].naam : 'Eindpunt', stats: e.s, codes: e.codes })),
     totaal,
     score: Math.round(b.score),
     tips: p.modus === 'wandel' ? [] : b.huts.map((h) => ({ hut: h.id, naam: h.naam, tochten: dagtochten(g, h, p, { maxUren: Math.min(8, o.maxUurPerDag + 1) }).filter((d) => !d.grensOverschreden).slice(0, 3).map(({ codes: _codes, ...rest }) => rest) })).filter((t) => t.tochten.length),
     redenen,
   }
+}
+
+/** Een punt midden op de langste ferrata van een etappe: zo blijft de route over die ferrata lopen als het plan opnieuw wordt uitgerekend. */
+function ferrataViaPunt(g, codes) {
+  let beste = null
+  for (const c of codes) {
+    const e = c >> 1
+    if (g.E.f[e] && (!beste || g.E.l[e] > g.E.l[beste >> 1])) beste = c
+  }
+  if (beste == null) return null
+  const pts = g.punten(beste)
+  const m = pts[Math.floor(pts.length / 2)]
+  return [+m[0].toFixed(5), +m[1].toFixed(5)]
 }

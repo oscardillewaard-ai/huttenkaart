@@ -208,7 +208,7 @@ export function profielHtml(profiel) {
 function etappeHtml(e, i, actief, altAan, huidig) {
   if (e.fout) return `<div class="kaartje"><h4>Dag ${i + 1}: ${esc(e.van?.naam || '?')} → ${esc(e.naar?.naam || '?')}</h4><p class="pil pil--waarschuwing">${esc(e.fout)}</p><p class="klein">Verhoog je graad-limiet of kies een andere hut.</p></div>`
   const s = e.stats
-  const fer = s.ferrataLijst.map((f) => `${esc(f.naam || 'naamloos')} (${f.rang == null ? 'graad onbekend' : ferrataLabel(f.rang)}, ${Math.round(f.m)} m)`).join(', ')
+  const fer = s.ferrataLijst.map((f) => `${esc(f.naam || 'ferrata zonder naam')} (${f.rang == null ? 'graad onbekend' : ferrataLabel(f.rang)}, ${Math.round(f.m)} m)`).join(', ')
   return `<article class="kaartje ${actief ? 'kaartje--actief' : ''}" data-etappe="${i}">
     <button class="knop knop--ghost" style="width:100%;justify-content:flex-start;text-align:left;padding:0;min-height:0;font-weight:700;font-size:16px" data-actie="etappe-kies" data-i="${i}" aria-expanded="${actief}">Dag ${i + 1}: ${esc(e.van.naam.split(' - ')[0])} → ${esc(e.naar.naam.split(' - ')[0])}</button>
     ${cijfers(s)}

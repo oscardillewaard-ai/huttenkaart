@@ -75,8 +75,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #tocht-teller { position: absolute; top: 6px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--warm); color: #fff; font-style: normal; font-size: 11px; line-height: 18px; text-align: center; }
 
 /* Paneel (bottom sheet) */
-.paneel { position: absolute; z-index: 550; left: 0; right: 0; bottom: calc(var(--nav-h) + var(--veilig-onder)); max-height: 68%; display: flex; flex-direction: column; background: var(--vlak); border-radius: 16px 16px 0 0; box-shadow: 0 -4px 18px rgba(20, 30, 25, 0.22); }
-.paneel--hoog { max-height: 86%; }
+.paneel { position: absolute; z-index: 550; left: 0; right: 0; bottom: calc(var(--nav-h) + var(--veilig-onder)); max-height: 50%; display: flex; flex-direction: column; background: var(--vlak); border-radius: 16px 16px 0 0; box-shadow: 0 -4px 18px rgba(20, 30, 25, 0.22); }
+.paneel--hoog { max-height: 88%; }
+#paneel-stand .ic { transition: transform 0.15s; }
+.paneel--hoog #paneel-stand .ic { transform: rotate(180deg); }
 .paneel__kop { display: flex; align-items: center; gap: 8px; padding: 10px 8px 4px 16px; }
 .paneel__kop::before { content: ''; position: absolute; top: 6px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--lijn); }
 .paneel__kop h2 { margin: 6px 0 0; flex: 1; font-size: 18px; line-height: 1.25; }

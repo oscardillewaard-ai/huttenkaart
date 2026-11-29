@@ -9,6 +9,11 @@ import { mergeTochten } from './merge.js'
 import { schoonTocht } from './validate.js'
 
 const J = JSON.stringify
+
+/** JSON met gesorteerde sleutels: twee gelijke standen geven altijd dezelfde tekst. */
+export function kanoniek(x) {
+  return J(x, (_k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v))
+}
 export const PEIL_MS = 15_000
 export const BUNDEL_MS = 1500
 
@@ -45,7 +50,7 @@ export function verschil(lokaal, server = {}) {
   const uit = {}
   for (const [id, t] of Object.entries(lokaal)) {
     const daar = server[id]
-    if (!daar || J(mergeTochten({ [id]: t }, { [id]: daar })[id]) !== J(daar)) uit[id] = t
+    if (!daar || kanoniek(mergeTochten({ [id]: t }, { [id]: daar })[id]) !== kanoniek(daar)) uit[id] = t
   }
   return uit
 }
@@ -75,7 +80,7 @@ export async function ronde(sync, lokaal, doeFetch, server = null) {
     if (j.onveranderd) return { tochten: lokaal, rev: sync.rev, veranderd: false, status: 'ok', server }
     const dienst = schoneTochten(j.tochten)
     const samen = mergeTochten(lokaal, dienst)
-    return { tochten: samen, rev: j.rev || '', veranderd: J(samen) !== J(lokaal), status: 'ok', server: dienst }
+    return { tochten: samen, rev: j.rev || '', veranderd: kanoniek(samen) !== kanoniek(lokaal), status: 'ok', server: dienst }
   } catch {
     return { tochten: lokaal, rev: sync.rev, veranderd: false, status: 'offline' }
   }
