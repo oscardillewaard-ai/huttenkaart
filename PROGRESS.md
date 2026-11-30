@@ -41,8 +41,12 @@ Niet gecontroleerd (aanname): echte iPhone/Android (alleen Chromium-emulatie; de
 
 Alles uit de opdracht is gebouwd en getest zoals hierboven. Zie README voor gebruik en het update-proces.
 
+## Live
+
+De app staat op https://oscardillewaard-ai.github.io/huttenkaart/ (workflow *Deploy naar GitHub Pages*, geslaagd op `main`, 2026-11-30). Pull requests draaien de workflow *test* (unit-tests, lint en browsertest).
+
 ## Voor Oscar
 
-1. **De repo `huttenkaart` bestaat nog alleen lokaal in deze sessie** (het GitHub-token van de sessie werkt niet en ik kan geen repo aanmaken). Maak op GitHub een lege repo `oscardillewaard-ai/huttenkaart`, koppel hem en push `main` (de commits staan klaar). Zet daarna Settings → Pages → Source op "GitHub Actions".
+1. ~~Repo aanmaken en Pages aanzetten~~: gedaan, de app is live.
 2. **Sync-worker** neerzetten (README, 3 stappen) en in de app koppelen.
 3. Overweeg Overpass-adres: `overpass-api.de` was in deze sessie geblokkeerd; de workflow *Data verversen* gebruikt het standaardadres.
