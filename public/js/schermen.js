@@ -373,7 +373,7 @@ export function ferrataHtml(f, { route, eigen }) {
     ${f.eenrichting ? '<dt>Richting</dt><dd><span class="pil pil--warn">eenrichting</span> (deels) maar in één richting toegestaan volgens OSM, meestal alleen omhoog; de router houdt zich eraan</dd>' : ''}
   </dl>
   <label class="veld"><span>Eigen graad (geldt op dit toestel, telt mee in routes en voorstellen)</span><select id="eigen-graad" data-sleutel="${esc(f.sleutel || '')}"><option value="">Graad uit OpenStreetMap</option>${[[0, '0 (gezekerd)'], [1, 'A'], [1.5, 'A/B'], [2, 'B'], [2.5, 'B/C'], [3, 'C'], [3.5, 'C/D'], [4, 'D'], [4.5, 'D/E'], [5, 'E'], [6, 'F']].map(([v, t]) => `<option value="${v}" ${eigen === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-  <p class="klein">Instap = laagste, uitstap = hoogste uiteinde (benadering). Graden uit OpenStreetMap kunnen ontbreken of verouderd zijn; controleer de staat van de ferrata vooraf.</p>
+  <p class="klein">Instap = laagste, uitstap = hoogste uiteinde van de lijn in OpenStreetMap; de echte looprichting kan anders zijn (kijk ook naar eenrichting). Graden uit OpenStreetMap kunnen ontbreken of verouderd zijn; controleer de staat van de ferrata vooraf.</p>
   ${f.web ? `<p>${link(f.web, 'Website')}</p>` : ''}
   <p class="bron">OpenStreetMap${f.relatie ? ` · relatie ${esc(f.relatie)}` : ''}</p>`
 }

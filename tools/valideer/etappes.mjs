@@ -7,7 +7,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { AlpenData, bboxRond } from '../../public/js/data.js'
 import { STANDAARD_PROFIEL } from '../../public/js/graaf.js'
-import { padStats, routeVia } from '../../public/js/etappe.js'
+import { boogToegestaan, padStats, routeVia } from '../../public/js/etappe.js'
 import { afstand } from '../../public/js/geo.js'
 import { ferrataLabel } from '../../public/js/graad.js'
 
@@ -20,7 +20,7 @@ export async function valideerEtappes({ basis = join(ROOT, 'public/data/alpen'),
   const uit = []
   for (const tocht of referentie.tochten) {
     for (const et of tocht.etappes) {
-      const r = { tocht: tocht.naam, van: et.van, naar: et.naar, opmerking: et.opmerking || '', bronnen: et.bronnen }
+      const r = { tocht: tocht.naam, van: et.van, naar: et.naar, opmerking: et.opmerking || '', bronnen: et.bronnen, informatief: !!et.informatief }
       uit.push(r)
       const zoek = (re) => d.hutten.filter((h) => h.g && new RegExp(re, 'i').test(h.naam))
       const A = zoek(et.van)
@@ -46,7 +46,19 @@ export async function valideerEtappes({ basis = join(ROOT, 'public/data/alpen'),
       // wandelaar die zijn graad kiest. Welke nodig was staat in het rapport.
       const kand = [basisProfiel, { ...basisProfiel, maxSac: 5 }, { ...basisProfiel, maxSac: 6 }]
       if (basisProfiel.modus === 'wandel') kand.push({ ...basisProfiel, modus: 'combi', maxFerrata: 1, maxSac: Math.max(4, basisProfiel.maxSac) }, { ...basisProfiel, modus: 'combi', maxFerrata: 2, maxSac: 6 })
-      const opl = kand.filter((p) => p === basisProfiel || p.maxSac >= basisProfiel.maxSac).map((p) => ({ p, r: routeVia(g, p, na, nb, []) })).filter((x) => x.r).map((x) => ({ ...x, s: padStats(g, x.r.codes, x.p) }))
+      // 'viaFerrata': de bron beschrijft de etappe over die ferrata; route erover dwingen (instap en uitstap als
+      // via-punt, de dichtstbijzijnde eerst) zodat we de ferrata-tijd zelf toetsen en niet de wandelroute ernaast.
+      let vias = []
+      if (et.viaFerrata) {
+        const f = d.ferratas.filter((x) => x.instap && x.uitstap && new RegExp(et.viaFerrata, 'i').test(x.naam || '')).sort((x, y) => afstand(x.instap, mid) - afstand(y.instap, mid))[0]
+        if (!f) { r.fout = `ferrata ${et.viaFerrata} niet gevonden`; continue }
+        vias = afstand(f.instap, [paar.a.lon, paar.a.lat]) <= afstand(f.uitstap, [paar.a.lon, paar.a.lat]) ? [f.instap, f.uitstap] : [f.uitstap, f.instap]
+        vias = vias.map((q) => [q[0], q[1]])
+        r.viaFerrata = f.naam
+      }
+      // Via-punten naar bogen zoals tochtmodel.js: dichtstbijzijnde ferrata-boog binnen 350 m
+      const viaBogen = (p) => vias.map(([lon, lat]) => g.dichtstbijzijnde(lon, lat, { straalM: 350, toegestaan: (e) => g.E.f[e] > 2 && boogToegestaan(g, e, p) })).filter(Boolean).map((v) => ({ e: v.e }))
+      const opl = kand.filter((p) => p === basisProfiel || p.maxSac >= basisProfiel.maxSac).map((p) => ({ p, r: routeVia(g, p, na, nb, viaBogen(p)) })).filter((x) => x.r).map((x) => ({ ...x, s: padStats(g, x.r.codes, x.p) }))
       if (!opl.length) { r.fout = 'geen route gevonden, ook niet tot T6 of ferrata B'; continue }
       // Een omweg is langer in tijd óf in afstand (een vlakke dalroute kan snel zijn maar 3× zo lang)
       const snelste = Math.min(...opl.map((x) => x.s.uren))
@@ -58,6 +70,9 @@ export async function valideerEtappes({ basis = join(ROOT, 'public/data/alpen'),
       r.ons = { km: s.afstand / 1000, op: s.op, af: s.af, u: s.uren, maxSac: s.maxSac, maxFerrata: s.maxFerrata, ferrata: s.ferrataLijst.map((f) => `${f.naam || 'naamloos'} ${ferrataLabel(f.rang)}`), gletsjer: s.gletsjerM, top: s.hoogste, gezekerd: Math.round(s.gezekerdM) }
       if (r.profiel !== basisProfiel) r.let = `zonder omweg pas met ${r.profiel.modus === 'combi' && basisProfiel.modus === 'wandel' ? `ferrata ${ferrataLabel(r.profiel.maxFerrata)}, ` : ''}T${r.profiel.maxSac}`
       if (r.ons?.gezekerd) r.let = [r.let, `gezekerd ${r.ons.gezekerd} m`].filter(Boolean).join(', ')
+      // Namen staan soms alleen op de route-relatie: aanvullen uit de ferrata-index (zoals rekenkern.js)
+      for (const f of s.ferrataLijst) if (!f.naam && f.fr >= 0) f.naam = d.ferratas[f.fr]?.naam || ''
+      r.ons.ferrata = s.ferrataLijst.map((f) => `${f.naam || 'naamloos'} ${ferrataLabel(f.rang)}`)
       if (et.ferrata) r.ferrataOk = s.ferrataLijst.some((f) => new RegExp(et.ferrata, 'i').test(f.naam || ''))
       // oordelen
       r.oordeel = {}

@@ -227,6 +227,7 @@ async function maakTochten() {
 /** Voorstel in de lijst kiezen: uitklappen en op de kaart benadrukken (zonder de lijst te verlaten). */
 function toonVoorstel(i, { zoom = true } = {}) {
   voorstelActief = i
+  voorstelLicht = null
   renderLinks()
   const t = voorstellen.tochten[i]
   const omvang = kaart.omvang(t.etappes.map((e) => e.lijn || []))
@@ -358,7 +359,8 @@ function wijzigPlan(fn, melding = null) {
   const bewaarPlan = () => { if (huidig.opgeslagen) { S.tochten[huidig.id].v.plan = register(huidig.plan); opslaan() } }
   bewaarPlan()
   herbereken()
-  if (melding) toast(melding, 7000, { tekst: 'Ongedaan maken', fn: () => { huidig.plan = vorig; bewaarPlan(); toonDetail(null); herbereken() } })
+  const doel = huidig // alleen terugzetten op dezelfde tocht (niet als je intussen een andere opende)
+  if (melding) toast(melding, 7000, { tekst: 'Ongedaan maken', fn: () => { if (huidig !== doel) return; huidig.plan = vorig; bewaarPlan(); toonDetail(null); herbereken() } })
 }
 
 // ---------------- Boekingen, kosten, GPX, gids, terugweg ----------------
@@ -547,7 +549,8 @@ document.addEventListener('click', (ev) => {
   if (t) gaNaarTab(t.dataset.tab)
 })
 // Muis boven een voorstel of dag: die op de kaart benadrukken (alleen bij een muis; aanraken klikt gewoon)
-$('#links').addEventListener('mouseover', (ev) => {
+$('#links').addEventListener('pointerover', (ev) => {
+  if (ev.pointerType !== 'mouse') return
   const el = ev.target.closest('[data-licht]')
   const k = el?.dataset.licht || null
   const v = k?.[0] === 'v' ? +k.slice(1) : null
@@ -557,7 +560,7 @@ $('#links').addEventListener('mouseover', (ev) => {
   dagLicht = d
   syncKaart()
 })
-$('#links').addEventListener('mouseleave', () => { if (voorstelLicht != null || dagLicht != null) { voorstelLicht = null; dagLicht = null; syncKaart() } })
+$('#links').addEventListener('pointerleave', () => { if (voorstelLicht != null || dagLicht != null) { voorstelLicht = null; dagLicht = null; syncKaart() } })
 document.addEventListener('submit', (ev) => { if (ev.target.id === 'plan-form') { ev.preventDefault(); maakTochten() } })
 document.addEventListener('change', async (ev) => {
   const el = ev.target

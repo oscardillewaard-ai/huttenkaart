@@ -10,6 +10,7 @@ import { genereer } from '../public/js/generator.js'
 import { berekenTocht } from '../public/js/tochtmodel.js'
 import { opLijnstuk, Raster } from '../public/js/geo.js'
 import { omhoogOmlaag } from '../tools/alpen/dem.mjs'
+import { ferrataTijd } from '../public/js/reis.js'
 import { eenrichting } from '../tools/alpen/tegelgraaf.mjs'
 import { valideerEtappes } from '../tools/valideer/etappes.mjs'
 import { controleer, SCENARIO } from '../tools/valideer/massatest.mjs'
@@ -88,7 +89,7 @@ test('referentie-etappes (bookatrekking, Moon Honey, komoot, Salzkammergut): Ros
   const ref = JSON.parse(readFileSync(join(import.meta.dirname, 'referenties/etappes.json'), 'utf8'))
   // In de bootstrap-data zitten alleen Rosengarten en Dachstein; met de volledige data alle tochten
   if (d.index.bootstrap) ref.tochten = ref.tochten.filter((t) => ['rosengarten', 'dachstein'].includes(t.id))
-  const uit = await valideerEtappes({ ref })
+  const uit = (await valideerEtappes({ ref })).filter((r) => !r.informatief)
   const oordelen = uit.flatMap((r) => Object.values(r.oordeel || {}))
   const ok = oordelen.filter((o) => o.ok).length
   assert.ok(uit.filter((r) => !r.fout).length >= uit.length - 1, `niet gerouteerd: ${uit.filter((r) => r.fout).map((r) => `${r.van}→${r.naar}: ${r.fout}`).join('; ')}`)
@@ -119,4 +120,19 @@ test('massatest-regels: alle tochten in Rosengarten en Dachstein zijn foutloos',
   }
   assert.ok(aantal >= 30, `maar ${aantal} tochten`)
   assert.deepEqual(fouten, [])
+})
+
+test('ferrata-tijd: met opgeteld stijgen/dalen binnen de gepubliceerde tijden (Santner, Ramsauer), op − af = instap→uitstap', async () => {
+  const d = await alpen()
+  const met = d.ferratas.filter((f) => f.op != null)
+  assert.ok(met.length > d.ferratas.length * 0.8, `maar ${met.length} ferrata's met op/af`)
+  // op − af = hoogteverschil tussen instap en uitstap (laagste en hoogste uiteinde)
+  for (const f of met) { const netto = f.uitstap[2] - f.instap[2]; assert.ok(Math.abs(f.op - f.af - netto) <= 1 && f.op >= netto - 1, `${f.naam}: op ${f.op} af ${f.af} instap→uitstap ${netto}`) }
+  // Gepubliceerde tijd voor alleen de ferrata (docs/VALIDATIE.md): Santner 2 u (bergsteigen.com), Ramsauer 2–2,5 u
+  // (bergsteigen.com, schladming-dachstein.at). Marge 30 %, zoals bij de etappes.
+  for (const [naam, lo, hi] of [[/^Santner Klettersteig/, 2, 2], [/^Ramsauer Klettersteig/, 2, 2.5]]) {
+    const f = d.ferratas.find((x) => naam.test(x.naam || ''))
+    const u = ferrataTijd(f)
+    assert.ok(u >= lo * 0.7 && u <= hi * 1.3, `${f.naam}: ${u.toFixed(2)} u, bron ${lo}–${hi} u`)
+  }
 })

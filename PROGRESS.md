@@ -41,6 +41,12 @@ zodat de gedeelde opslag van het domein klein blijft.
   nacht vervangen en extra nacht invoegen met ongedaan maken, lege staten.
 - Ferrata-routes vergeleken met ruwe Overpass-geometrie (fixtures): ≥ 90 % van elk stuk binnen 15 m.
 
+## Validatie (docs/VALIDATIE.md)
+Gepubliceerde etappes (40, met bron-URL's), bewegwijzerde routes (OSM-relaties) en een massatest over alle regio's.
+Gevonden en opgelost: gezekerde paden (Berliner Höhenweg 39 → 9,8 km), hoogtemeters (+19 % → +5 %), eenrichting,
+ferrata-tijd van losse ferrata's (nu met opgeteld stijgen/dalen: Bocchette/Ramsauer van de helft te kort naar binnen
+de bronnen), instap/uitstap = echte uiteinden van de OSM-lijn in plaats van laagste/hoogste punt.
+
 ## UI-review en werkwijze op de pc (v4)
 Gerenderd bekeken op 1440×900, tablet en iPhone 13 (Playwright), alle staten (leeg, laden, voorstellen, tocht, etappe,
 hut, dialogen, offline). Grootste knelpunt was de werkwijze: voorstellen stonden onder een lang formulier, niet op de

@@ -95,7 +95,8 @@ export function topUitstappen(g, bron, toppen, p, { maxUren = 4, aantal = 3, min
 /** Geschatte tijd voor de ferrata zelf (zonder aanloop), uit lengte en hoogteverschil. */
 export function ferrataTijd(f) {
   if (!f?.lengte) return null
-  return uren(f.lengte, f.hm || 0, 0, { snelheid: ferrataSnelheid(f.rang ?? 3) })
+  // Met opgeteld stijgen/dalen (sinds data v2.1) tellen tussenklimmen van een traverse mee; anders alleen netto
+  return uren(f.lengte, f.op ?? f.hm ?? 0, f.af ?? 0, { snelheid: ferrataSnelheid(f.rang ?? 3) })
 }
 
 /** Instap = laagste uiteinde, uitstap = hoogste (benadering). Afstand van een punt tot de instap in m. */

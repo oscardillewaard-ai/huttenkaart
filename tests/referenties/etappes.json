@@ -1,5 +1,5 @@
 {
-  "uitleg": "Gepubliceerde etappes van bestaande huttentochten, om de router mee te toetsen. Per etappe alle bronnen (getallen letterlijk van de pagina, opgehaald 30 nov 2026). 'omgekeerd': de bron beschrijft de etappe in de andere richting (alleen km telt dan mee). 'hm?': ongelabelde hoogtemeters (niet gebruikt). Profiel: zie 'profiel' per tocht; 'opmerking' voor varianten.",
+  "uitleg": "Gepubliceerde etappes van bestaande huttentochten, om de router mee te toetsen. Per etappe alle bronnen (getallen letterlijk van de pagina, opgehaald 30 nov 2026). 'omgekeerd': de bron beschrijft de etappe in de andere richting (alleen km telt dan mee). 'hm?': ongelabelde hoogtemeters (niet gebruikt). Profiel: zie 'profiel' per tocht; 'opmerking' voor varianten. 'viaFerrata': route over die ferrata dwingen (instap en uitstap als via-punt). 'informatief': wel in het rapport, niet in de test.",
   "bronnen": {
     "BAT-STUBAI": "https://bookatrekking.com/de/trek/stubaier-hohenweg-9-tage/",
     "TIROL": "https://www.tirol.at/aktivitaeten/sport/wandern/wandertouren/stubaier-hoehenweg-etappe-1-starkenburger-huette-franz-senn-huette (en etappe-2 … etappe-7)",
@@ -13,7 +13,15 @@
     "KOMOOT-DACHSTEIN": "https://www.komoot.com/collection/894497/dachstein-hut-loop-find-your-favorite-cabin-on-the-dachstein-massif",
     "SALZKAMMERGUT": "https://dachstein.salzkammergut.at/en/oesterreich-angebot/detail/8095/dachstein-circuit-the-hut-tour.html",
     "WIKIPEDIA-AV1": "https://en.wikipedia.org/wiki/Alta_Via_1",
-    "BAT-AV1": "https://bookatrekking.com/en/blog/alta-via-1"
+    "BAT-AV1": "https://bookatrekking.com/en/blog/alta-via-1",
+    "BW-KOELNER": "https://www.bergwelten.com/h/koelner-huette",
+    "BW-43985": "https://www.bergwelten.com/t/w/43985",
+    "BW-AUSTRIA": "https://www.bergwelten.com/h/austriahuette",
+    "BW-50113": "https://www.bergwelten.com/t/ks/50113",
+    "BERGZEIT-ALTE": "https://www.bergzeit.de/magazin/sentiero-bocchette-alte-klettersteig-brenta/",
+    "BS-ALTE": "https://www.bergsteigen.com/touren/klettersteig/sentiero-bocchette-alte-bocchette-weg/",
+    "BW-ALIMONTA": "https://www.bergwelten.com/h/rifugio-alimonta",
+    "VF-CENTRALE": "https://www.via-ferrata.de/klettersteige/topo/bocchette-centrale"
   },
   "tochten": [
     { "id": "stubai", "naam": "Stubaier Höhenweg", "profiel": { "modus": "wandel", "maxSac": 4 }, "etappes": [
@@ -61,6 +69,12 @@
       { "van": "Scotoni", "naar": "Scoiattoli", "bronnen": [{ "b": "BAT-AV1", "km": 12.2, "op": 900 }] },
       { "van": "Vazzoler", "naar": "Carestiato", "bronnen": [{ "b": "BAT-AV1", "km": 9.2, "op": 640 }, { "b": "WIKIPEDIA-AV1", "op": 550, "u": 4.0 }] },
       { "van": "Carestiato", "naar": "Pramper", "bronnen": [{ "b": "BAT-AV1", "km": 13.6, "op": 500 }, { "b": "WIKIPEDIA-AV1", "op": 450, "u": 5.0 }] }
+    ] },
+    { "id": "ferrata", "naam": "Ferrata-etappes (hut tot hut)", "profiel": { "modus": "combi", "maxFerrata": 3, "maxSac": 4 }, "etappes": [
+      { "van": "Kölner|Fronza", "naar": "Santnerpass|Passo Santner", "ferrata": "Santner", "bronnen": [{ "b": "BW-KOELNER", "u": 2.5 }, { "b": "BW-43985", "u": 2.5 }], "opmerking": "Santner Klettersteig (B/C)", "viaFerrata": "Santner" },
+      { "van": "Austriahütte", "naar": "Guttenberghaus", "ferrata": "Ramsauer", "bronnen": [{ "b": "BW-AUSTRIA", "u": 6.0 }], "opmerking": "Ramsauer Klettersteig (C); over de Ramsauer Höhenweg 5 u", "viaFerrata": "Ramsauer" },
+      { "van": "Tuckett", "naar": "Alimonta", "ferrata": "Bocchette Alte", "bronnen": [{ "b": "BW-50113", "op": 970, "af": 660, "u": 5.75 }, { "b": "BERGZEIT-ALTE", "op": 970, "af": 660, "u": 5.75 }, { "b": "BS-ALTE", "u": 6.25 }], "opmerking": "Sentiero Bocchette Alte (C); BS-ALTE: toegang 1:00 + ferrata 4:30 + afdaling 0:45. Informatief: instap/uitstap (laagste/hoogste punt) liggen bij deze traverse midden op de route, de gedwongen route loopt heen en weer; telt niet mee in de test.", "viaFerrata": "Bocchette Alte", "informatief": true },
+      { "van": "Alimonta", "naar": "Pedrotti", "ferrata": "Bocchette Centrali", "bronnen": [{ "b": "BW-ALIMONTA", "u": 4.5 }, { "b": "VF-CENTRALE", "u": 3.5 }], "opmerking": "Bocchette Centrali (B); in 2025–26 tijdelijk gesloten volgens visittrentino. Informatief: instap/uitstap (laagste/hoogste punt) liggen bij deze traverse midden op de route, de gedwongen route loopt heen en weer; telt niet mee in de test.", "viaFerrata": "Bocchette Centrali", "informatief": true }
     ] }
   ]
 }

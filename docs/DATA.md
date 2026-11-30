@@ -14,7 +14,7 @@ Rosengarten en Dachstein) voor tests en een eerste deploy (`npm run data:bootstr
   graaf: `g` = exacte knoopcoördinaat [x, y] (× 1e7), `gd` = afstand tot het pad in m, `gt` = tegel.
 - `ferratas.json`: `{ferratas[]}`; per ferrata `i`, `sleutel` (`w<kleinste OSM-way-id>`, stabiel; voor eigen graden),
   `naam`, `origineel` (OSM-graden per stuk, onveranderd), `rang` (0–6, A=1 … F=6; zwaarste bekende stuk; null =
-  onbekend), `onbekendM`, `lengte`, `hm`, `instap`/`uitstap` [lon, lat, hoogte] (laagste/hoogste uiteinde), `ladders`, `bbox`.
+  onbekend), `onbekendM`, `lengte`, `hm` (hoogste − laagste punt), `op`/`af` (opgeteld stijgen/dalen van instap naar uitstap, uit de DEM van de bogen; voor de tijdschatting), `instap`/`uitstap` [lon, lat, hoogte] (laagste/hoogste echte uiteinde van de OSM-lijn; zonder bruikbare uiteinden het laagste/hoogste punt), `ladders`, `bbox`.
 - `liften.json`: `{liften[]}`; `id`, `naam`, `soort`, `dal`, `berg`, `hoogteDal/Berg`, `lengte`, `duurMin` (OSM of
   geschat), `gDal`/`gBerg` (knopen), `web`, `opening`.
 - `t/<tegel>.json`: routegraaf van één 0,25°-tegel.
