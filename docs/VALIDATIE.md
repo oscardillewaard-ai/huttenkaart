@@ -6,7 +6,7 @@ Drie onafhankelijke toetsen, alle drie opnieuw te draaien met de scripts in `too
 | Toets | Wat | Uitkomst |
 |---|---|---|
 | Gepubliceerde etappes | 40 etappes van 6 bekende tochten nagebouwd, vergeleken met 1–4 bronnen per etappe | 38/40 gerouteerd, 116/128 maten binnen de marge |
-| Bewegwijzerde routes | etappes tussen hutten langs OSM-routerelaties (Via Alpina, Höhenwege, GR …) | @@RELATIES@@ |
+| Bewegwijzerde routes | etappes tussen hutten langs OSM-routerelaties (Via Alpina, Höhenwege, GR …) | 714 etappes langs 136 routes; mediaan 83 % op de officiële route; 0 keer een duurdere route dan het officiële traject |
 | Massatest | tochten genereren in alle regio's met 6 profielen, elke tocht tegen ruim 25 regels | @@MASSA@@ |
 
 ## 1. Gepubliceerde etappes (`tools/valideer/etappes.mjs`)
@@ -127,7 +127,42 @@ onze route en meten welk deel binnen 40 m van de officiële route ligt. Een lage
 kortere variant mag), dus daarnaast een optimaliteitstoets: we routeren óók over de officiële route en kijken of die
 volgens ons eigen model sneller is dan wat de router koos. Zo ja, dan is er iets mis met de router.
 
-@@RELATIES-DETAIL@@
+Profiel per etappe: kandidaten wandelen T4, T6 en ferrata B + T6 (geen gletsjers); we nemen de lichtste zonder grote
+omweg (≤ 1,3 × de snelste tijd en ≤ 1,5 × de kortste afstand). 136 routes uit OSM (Via Alpina, Zentral-/Nord-/
+Südalpenweg, Höhenwege, Adlerweg …).
+
+- **714 etappes**, 708 gerouteerd. Niet gerouteerd: 6 vanaf de Rauhekopfhütte (alleen over gletsjer bereikbaar).
+- **Overlap**: mediaan 83 %; 430 etappes (61 %) liggen voor ≥ 70 % op de officiële route.
+- **Optimaliteit**: bij 686 etappes valt het officiële traject binnen het profiel. In **0** gevallen is onze route
+  volgens ons eigen tijdmodel duurder dan het officiële traject. Een lage overlap betekent dus: wij kiezen een even
+  snelle of snellere variant (vaak een dal- of almweg naast een panoramaroute), niet een fout in de router.
+- Van de 278 etappes met < 70 % overlap valt bij **22** het officiële traject buiten elk profiel (gletsjer of T5/T6):
+  Kürsingerhütte → Neue Prager Hütte (Venediger, ons 103,6 km om de gletsjer heen tegen 9,6 km), Rupertihaus →
+  Zittelhaus, Adamekhütte → Simonyhütte (T6 volgens OSM). Zonder toestemming voor gletsjers loopt de router er terecht
+  omheen; de generator stelt zulke omwegen niet voor (max. uren per dag).
+
+| Route | Etappes met ≥ 70 % / totaal | Mediaan overlap |
+|---|---:|---:|
+| Zentralalpenweg 02 | 91/177 | 73 % |
+| Via Alpina | 77/127 | 81 % |
+| Nordalpenweg 01 | 60/99 | 84 % |
+| Zentralalpenweg 02A | 19/51 | 26 % |
+| Via Alpina Yellow | 30/44 | 82 % |
+| Lechtaler Höhenweg | 19/29 | 95 % |
+| Via Alpina Purple | 17/22 | 94 % |
+| Adlerweg | 15/19 | 95 % |
+| Zentralalpenweg 02B (Sonnblick – Alte Prager Hütte) | 9/15 | 78 % |
+| Berliner Höhenweg | 9/11 | 100 % |
+| Stubaier Höhenweg | 9/11 | 96 % |
+| Wiener Höhenweg | 5/8 | 97 % |
+| Karnischer Höhenweg 403 | 6/7 | 94 % |
+| Südsteirischer Höhenweg 560 | 6/7 | 72 % |
+| Dachsteinrundwanderweg | 5/6 | 100 % |
+| Südalpenweg 03 | 5/6 | 90 % |
+
+(Routes met minstens 6 etappes; het volledige rapport maakt `relaties.mjs --md`.) Opvallend laag is de
+Zentralalpenweg 02A (26 %); ook daar is het officiële traject volgens ons model nergens sneller. Waarom wij elders
+lopen, is nog niet per etappe nagekeken.
 
 ## 4. Massatest (`tools/valideer/massatest.mjs`)
 Per regio (`data/regios.json`) zes profielen: wandelen T3 lus 4 dagen, wandelen T4 lineair 5, combinatie C lus 5
