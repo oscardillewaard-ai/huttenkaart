@@ -258,7 +258,9 @@ export function dagtochten(g, hut, p, { maxUren = 9 } = {}) {
 // ---------------- Eigen graden ----------------
 
 /** Stabiele sleutel van een ferrata: naam plus plek van het begin (geen boog-nummers: die veranderen bij nieuwe data). */
-export function ferrataSleutel(g, gr) {
+export function ferrataSleutel(g, gr, ferratas = null) {
+  // Liefst het kleinste OSM-way-id van de ferrata (stabiel tussen datareleases); anders naam + begin.
+  if (ferratas && gr.fid >= 0 && ferratas[gr.fid]?.sleutel) return ferratas[gr.fid].sleutel
   const e = Math.min(...gr.bogen)
   const n = g.E.a[e]
   return `${gr.naam}|${g.nx[n].toFixed(3)}|${g.ny[n].toFixed(3)}`
@@ -268,7 +270,7 @@ export function ferrataSleutel(g, gr) {
  * Past eigen graden toe ({sleutel: rang 0–6}): alle bogen van die ferrata krijgen die graad.
  * Zonder sleutel gelden de graden uit OpenStreetMap. Wist de rekencaches. Geeft het aantal toegepaste graden.
  */
-export function zetGraden(g, eigen = {}) {
+export function zetGraden(g, eigen = {}, ferratas = null) {
   g._f0 ??= g.E.f.slice()
   const fa0 = (g._fa0 ??= g.E.fa.slice())
   for (let e = 0; e < g.m; e++) { g.E.f[e] = g._f0[e]; g.E.fa[e] = fa0[e] }
@@ -277,7 +279,7 @@ export function zetGraden(g, eigen = {}) {
   g._kostenCache.clear()
   let n = 0
   for (const gr of ferrataGroepen(g)) {
-    const r = eigen[ferrataSleutel(g, gr)]
+    const r = eigen[ferrataSleutel(g, gr, ferratas)]
     if (r == null) continue
     for (const e of gr.bogen) { g.E.f[e] = codeFerrata(r); g.E.fa[e] = 0 }
     n++

@@ -38,6 +38,7 @@ export function lunchstops(g, codes, kandidaten, p, { maxMin = 10, uitsluiten = 
     const d = opRoute.get(v) ?? 0
     const omweg = Math.round(t * 60 + (k.gd || 0) / 60)
     if (omweg > maxMin) continue
+    if (d < 1000 || d > totaal - 300) continue // bij vertrek of aankomst is geen lunchstop
     uit.push({ id: k.id, naam: k.naam, soort: k.bemand !== undefined ? 'hut' : k.soort || 'eten', omweg, km: d / 1000, fractie: d / totaal, lon: k.lon, lat: k.lat, opening: k.opening || k.seizoen || null })
   }
   // Dubbelen (zelfde naam vlakbij) weg; sorteren op plek langs de route

@@ -1,26 +1,26 @@
-// Browsertest op een telefoonscherm (390 × 844), via de knoppen zoals een gebruiker.
+// Browsertest op een pc-scherm (1440 × 900) en kort op een telefoon (390 × 844), via de knoppen zoals een gebruiker.
 //   node scripts/serve.mjs &    daarna    node tests/e2e.mjs [uitvoermap]
-// Test precies de twee gebieden uit de opdracht: Rosengarten en Dachstein.
+// Test het KLAAR-scenario: begin september een 4–5-daagse tocht met max. graad C rond de Rosengarten en rond de
+// Dachstein, met startpunt, terugweg, ferrata's als doorgang/extra, lunch, boekingslijst, kosten, GPX en PDF-gids,
+// plus een wandelvariant zonder ferrata.
 import { chromium } from 'playwright'
 import { existsSync } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 
 const URL = process.env.URL || 'http://localhost:8766/huttenkaart/'
 const UIT = process.argv[2] || 'test-uitvoer/e2e'
 const pad = process.env.CHROMIUM_PAD || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined)
+const OV = process.env.GEEN_OV ? false : true // Transitous echt aanroepen (zet GEEN_OV=1 zonder internet)
 await mkdir(UIT, { recursive: true })
-
-const GEBIEDEN = [
-  { id: 'rosengarten', naam: 'Rosengarten', zoek: 'Vajolet', dagen: 5 },
-  { id: 'dachstein', naam: 'Dachstein', zoek: 'Gablonzer', dagen: 4 },
-]
 
 const browser = await chromium.launch(pad ? { executablePath: pad } : {})
 let geslaagd = 0
 const stap = (naam) => { geslaagd++; console.log(`  ✓ ${naam}`) }
+const verslag = {}
 
-async function nieuwePagina(ctx) {
+async function nieuwePagina(viewport = { width: 1440, height: 900 }) {
+  const ctx = await browser.newContext({ viewport, acceptDownloads: true, locale: 'nl-NL' })
   const p = await ctx.newPage()
   const fouten = []
   p.on('pageerror', (e) => fouten.push(e.message))
@@ -31,148 +31,164 @@ async function nieuwePagina(ctx) {
   return p
 }
 
-async function kiesGebied(p, g) {
-  const huidig = await p.evaluate(() => window.__huttenkaart.pack.meta.id)
-  if (huidig === g.id) return
-  await p.click('#gebied-knop')
-  await p.click(`[data-actie="gebied"][data-id="${g.id}"]`)
-  await p.waitForFunction((id) => window.__huttenkaart.pack?.meta.id === id, g.id, { timeout: 60_000 })
+async function genereer(p, { regio, dagen, modus = 'combi', maxFerrata = '3', vorm = 'lus', van = '2027-09-02' }) {
+  await p.click('[data-tab="plan"]')
+  await p.selectOption('#plan-form [name=regio]', regio)
+  await p.fill('#plan-form [name=van]', van)
+  await p.fill('#plan-form [name=dagen]', String(dagen))
+  await p.check(`#plan-form [name=modus][value=${modus}]`, { force: true })
+  if (modus !== 'wandel') await p.selectOption('#plan-form [name=maxFerrata]', maxFerrata)
+  await p.check(`#plan-form [name=vorm][value=${vorm}]`, { force: true })
+  await p.click('#plan-form button[type=submit]')
+  await p.waitForFunction(() => window.__huttenkaart.voorstellen && !document.querySelector('#plan-form button[disabled]'), null, { timeout: 120_000 })
+  return p.evaluate(() => window.__huttenkaart.voorstellen)
 }
 
-for (const g of GEBIEDEN) {
-  console.log(`\n=== ${g.naam} ===`)
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'nl-NL', acceptDownloads: true })
-  const p = await nieuwePagina(ctx)
-  await kiesGebied(p, g)
-
-  // 1. Het huttennetwerk staat op de kaart
-  await p.waitForFunction(() => window.__huttenkaart.kaart.tel().netwerk > 20, null, { timeout: 60_000 })
-  const tel = await p.evaluate(() => window.__huttenkaart.kaart.tel())
-  assert.ok(tel.hutten > 30 && tel.ferrata > 10, `hutten ${tel.hutten}, ferrata ${tel.ferrata}`)
-  stap(`netwerk zichtbaar (${tel.netwerk} verbindingen, ${tel.hutten} hutten, ${tel.ferrata} ferrata-lijnen)`)
-  await p.waitForTimeout(1500)
-  await p.screenshot({ path: `${UIT}/${g.id}-1-netwerk.png` })
-
-  // 2. Hut aantikken: gegevens met bron
-  await p.evaluate((zoek) => { const h = window.__huttenkaart.pack.huts.find((x) => x.naam.includes(zoek) && x.n != null); window.__huttenkaart.acties['hut-open']({ id: h.id }) }, g.zoek)
-  await p.waitForSelector('dl.feiten')
-  const feiten = await p.textContent('#paneel-inhoud')
-  assert.match(feiten, /Bron: /, 'bron bij een gegeven')
-  assert.match(feiten, /Ledenkorting/)
-  stap('hutkaart toont gegevens met bron')
-  await p.screenshot({ path: `${UIT}/${g.id}-2-hut.png` })
-  await p.waitForFunction(() => !document.querySelector('#paneel-inhoud')?.textContent.includes('Zoeken…'), null, { timeout: 30_000 })
-  await p.click('#paneel-dicht')
-
-  // 3. Generator via de knoppen: combinatie, max graad C
-  await p.click('#nav [data-tab="ontdek"]')
-  await p.fill('#start-zoek', g.zoek)
-  await p.click('.zoeklijst button')
-  let dagenNu = parseInt(await p.textContent('#ontdek-form output'))
-  while (dagenNu !== g.dagen) {
-    await p.click(`[data-actie="opt-dagen"][data-waarde="${dagenNu < g.dagen ? 1 : -1}"]`)
-    dagenNu = parseInt(await p.textContent('#ontdek-form output'))
-  }
-  await p.click('[data-actie="profiel-modus"][data-waarde="combi"]')
-  await p.selectOption('#opt-graad', '3')
-  await p.click('#ontdek-form button[type="submit"]')
-  await p.waitForSelector('#paneel-inhoud article', { timeout: 60_000 })
-  const kaarten = await p.locator('#paneel-inhoud article').count()
-  assert.ok(kaarten >= 1, 'minstens één voorstel')
-  const tekst = await p.textContent('#paneel-inhoud')
-  assert.match(tekst, /score \d+/)
-  assert.match(tekst, /via ferrata/i, 'uitleg noemt ferrata')
-  stap(`generator gaf ${kaarten} voorstel(len) voor ${g.dagen} dagen met uitleg`)
-  await p.screenshot({ path: `${UIT}/${g.id}-3-voorstellen.png` })
-
-  // 4. Voorstel openen en de cijfers per etappe controleren
-  await p.locator('[data-actie="voorstel-open"]').first().click()
-  await p.waitForSelector('[data-etappe]')
-  const dagen = await p.locator('[data-etappe]').count()
-  assert.equal(dagen, g.dagen, `aantal etappes ${dagen}`)
-  const tocht = await p.evaluate(() => { const b = window.__huttenkaart.berekend; return { totaal: b.totaal, etappes: b.etappes.map((e) => ({ fout: e.fout, uren: e.stats?.uren, ferrata: e.stats?.ferrata, maxF: e.stats?.maxFerrata, op: e.stats?.op, af: e.stats?.af, afstand: e.stats?.afstand, hoogste: e.stats?.hoogste })) } })
-  for (const e of tocht.etappes) {
-    assert.ok(!e.fout, 'etappe zonder fout')
-    assert.ok(e.uren > 0.5 && e.uren <= 7.6, `uren ${e.uren}`)
-    assert.ok(e.afstand > 1000 && e.hoogste > 800, 'afstand en hoogste punt')
-  }
-  assert.ok(tocht.totaal.maxFerrata != null && tocht.totaal.maxFerrata <= 3, `max graad ${tocht.totaal.maxFerrata} ≤ C`)
-  assert.ok(tocht.totaal.ferrataDagen >= 1, 'minstens één ferrata-dag')
-  stap(`${dagen} etappes met tijd, afstand, hoogtemeters en hoogste punt; ferrata-dagen ${tocht.totaal.ferrataDagen}, zwaarste graad ≤ C`)
-
-  // 5. Etappe kiezen: hoogteprofiel en alternatief
-  const ferDag = tocht.etappes.findIndex((e) => e.ferrata)
-  await p.click(`[data-actie="etappe-kies"][data-i="${ferDag}"]`)
-  await p.waitForSelector(`#profiel-${ferDag} svg.profiel path.lijn`)
-  const profielTekst = await p.textContent('#profiel-tekst')
-  assert.ok(profielTekst.length > 5)
-  stap(`hoogteprofiel van dag ${ferDag + 1} (ferrata-dag)`)
-  await p.waitForTimeout(800)
-  await p.screenshot({ path: `${UIT}/${g.id}-4-etappe.png` })
-  const heeftAlt = await p.locator('[data-actie="alt-toon"]').count()
-  if (heeftAlt) {
-    await p.click('[data-actie="alt-toon"]')
-    assert.equal(await p.getAttribute('[data-actie="alt-toon"]', 'aria-pressed'), 'true')
-    stap('wandelalternatief voor het moeilijkste stuk getoond')
-    await p.click('[data-actie="alt-toon"]')
-  } else stap('(geen eenvoudiger alternatief voor deze ferrata-dag: dat staat zo in de app)')
-
-  // 6. GPX: per dag en voor de hele tocht, met hutten en ferrata-ingangen als waypoints
-  const [dl1] = await Promise.all([p.waitForEvent('download'), p.click('[data-actie="gpx"][data-dag="all"]')])
-  const gpxAlles = (await (await import('node:fs/promises')).readFile(await dl1.path(), 'utf8'))
-  assert.equal((gpxAlles.match(/<trkseg>/g) || []).length, g.dagen, 'één trkseg per dag')
-  assert.ok((gpxAlles.match(/<wpt /g) || []).length >= g.dagen, 'hutten als waypoints')
-  assert.match(gpxAlles, /Instap /, 'ferrata-ingang als waypoint')
-  assert.match(gpxAlles, /<ele>\d+<\/ele>/)
-  const [dl2] = await Promise.all([p.waitForEvent('download'), p.click(`[data-actie="gpx"][data-dag="${ferDag}"]`)])
-  const gpxDag = await (await import('node:fs/promises')).readFile(await dl2.path(), 'utf8')
-  assert.equal((gpxDag.match(/<trkseg>/g) || []).length, 1)
-  assert.match(gpxDag, /Instap /)
-  assert.match(dl2.suggestedFilename(), /-dag-\d\.gpx$/)
-  stap(`GPX hele tocht (${(gpxAlles.match(/<trkpt /g) || []).length} punten) en per dag (${dl2.suggestedFilename()})`)
-
-  // 7. Etappe slepen naar een ander pad
-  const handvat = p.locator('.handvat')
-  await handvat.waitFor({ timeout: 10_000 })
-  const vooraf = await p.evaluate((i) => window.__huttenkaart.berekend.etappes[i].stats.uren, ferDag)
-  await p.click('#paneel-dicht')
-  const bb = await handvat.boundingBox()
-  await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2)
-  await p.mouse.down()
-  await p.mouse.move(bb.x + bb.width / 2 + 25, bb.y + bb.height / 2 + 20, { steps: 6 })
-  await p.mouse.move(bb.x + bb.width / 2 + 50, bb.y + bb.height / 2 + 40, { steps: 6 })
-  await p.mouse.up()
-  await p.waitForTimeout(600)
-  const naSleep = await p.evaluate((i) => ({ vias: window.__huttenkaart.huidig.plan.vias[i], fout: window.__huttenkaart.berekend.etappes[i].fout, uren: window.__huttenkaart.berekend.etappes[i].stats?.uren, toast: document.querySelector('#toast')?.textContent }), ferDag)
-  assert.ok(naSleep.vias?.length === 1 || /Daar loopt geen pad|loopt nu via/.test(naSleep.toast || ''), `sleep verwerkt: ${JSON.stringify(naSleep)}`)
-  assert.ok(!naSleep.fout, 'etappe blijft routeerbaar na slepen')
-  stap(`etappe versleept naar ander pad (${vooraf.toFixed(2)} u → ${naSleep.uren.toFixed(2)} u)`)
-
-  // 8. Tocht bewaren, herladen, terugvinden
-  await p.click('#nav [data-tab="tocht"]')
-  // Een aangepaste tocht wordt vanzelf bewaard; een onaangeroerd voorstel heeft nog de knop.
-  if (await p.locator('[data-actie="tocht-bewaar"]').count()) await p.click('[data-actie="tocht-bewaar"]')
-  await p.reload()
-  await p.waitForSelector('body[data-klaar="1"]', { timeout: 90_000 })
-  await p.click('#nav [data-tab="tocht"]')
-  await p.waitForSelector('[data-etappe]')
-  assert.equal(await p.locator('[data-etappe]').count(), g.dagen)
-  stap('tocht bewaard en na herladen teruggevonden')
-
-  // 9. Zelfde hutten als wandeltocht: zonder ferrata
-  await p.click('[data-actie="profiel-modus"][data-waarde="wandel"]')
-  await p.waitForFunction(() => window.__huttenkaart.huidig.profiel.modus === 'wandel')
-  const wandel = await p.evaluate(() => window.__huttenkaart.berekend.etappes.map((e) => ({ fout: e.fout, ferrata: e.stats?.ferrata, uren: e.stats?.uren })))
-  const onbereikbaar = wandel.filter((e) => e.fout).length
-  assert.ok(wandel.every((e) => !e.ferrata), 'wandelvariant bevat geen ferrata')
-  assert.ok(onbereikbaar === 0, `wandelvariant: ${onbereikbaar} etappes zonder route`)
-  stap('dezelfde tocht als wandelvariant zonder ferrata, alle etappes routeerbaar')
-  await p.screenshot({ path: `${UIT}/${g.id}-5-wandel.png` })
-
-  assert.deepEqual(p.fouten, [], 'geen fouten in de console')
-  stap('geen fouten in de console')
-  await ctx.close()
+async function kiesEerste(p) {
+  await p.click('[data-actie="voorstel"][data-i="0"]')
+  await p.waitForFunction(() => window.__huttenkaart.berekend, null, { timeout: 120_000 })
+  return p.evaluate(() => window.__huttenkaart.berekend)
 }
 
+async function scenario(p, s) {
+  console.log(`\n${s.naam} (${s.dagen} dagen, ${s.modus}, ${s.vorm})`)
+  const r = await genereer(p, s)
+  assert.ok(r.tochten.length >= 1, `geen voorstel: ${r.opmerking}`)
+  stap(`${r.tochten.length} voorstellen, ${r.starts.length} gerangschikte startpunten`)
+  assert.ok(['parkeer', 'ov', 'lift'].includes(r.tochten[0].plan.start.soort), 'start is geen toegangspunt')
+  stap(`start bij een toegangspunt: ${r.tochten[0].plan.start.naam} (${r.tochten[0].plan.start.soort})`)
+  await p.screenshot({ path: `${UIT}/${s.id}-voorstellen.png` })
+  const b = await kiesEerste(p)
+  const goed = b.etappes.filter((e) => e.stats)
+  assert.equal(goed.length, s.dagen, 'niet alle etappes uitgerekend')
+  stap(`${goed.length} etappes uitgerekend: ${goed.map((e) => `${e.stats.uren.toFixed(1)} u`).join(', ')}`)
+  for (const e of goed) {
+    if (s.modus === 'wandel') assert.equal(e.stats.ferrataM, 0, 'wandelvariant loopt over een ferrata')
+    if (e.stats.maxFerrata != null) assert.ok(e.stats.maxFerrata <= Number(s.maxFerrata || 3), `graad ${e.stats.maxFerrata} boven limiet`)
+    assert.ok(e.profiel?.length > 5, 'geen hoogteprofiel')
+  }
+  stap(s.modus === 'wandel' ? 'wandelvariant: geen meter ferrata' : `alle ferrata's binnen graad ${s.maxFerrata === '3' ? 'C' : s.maxFerrata}`)
+  const doorgang = goed.flatMap((e) => e.doorgang || [])
+  if (s.modus !== 'wandel') {
+    assert.ok(doorgang.length >= 1, 'geen doorgang-ferrata')
+    // De route loopt echt over de ferrata: meters ferrata in de etappe ≈ meters van de doorgang-stukken
+    for (const e of goed) {
+      const m = (e.doorgang || []).reduce((t, d) => t + d.m, 0)
+      if (e.stats.ferrataM > 0) assert.ok(Math.abs(m - e.stats.ferrataM) < Math.max(60, e.stats.ferrataM * 0.1), 'doorgang klopt niet met ferrata-meters')
+    }
+    stap(`doorgang: ${doorgang.map((d) => `${d.ferrata?.naam || d.naam || 'naamloos'} ${d.label} (${Math.round(d.m)} m over de ferrata)`).join('; ')}`)
+    const extra = b.nachten.flatMap((n) => n.extra || [])
+    stap(`extra vanuit hutten: ${extra.length ? extra.map((x) => x.naam).join(', ') : 'geen (komt voor)'}`)
+  }
+  const lunch = goed.filter((e) => e.lunch?.length).length
+  stap(`lunch onderweg op ${lunch} van ${goed.length} dagen`)
+  // Dagplanning links, etappe rechts
+  await p.click('[data-actie="etappe"][data-i="0"]')
+  await p.waitForSelector('#rechts:not([hidden]) svg.profiel')
+  stap('etappe-detail met hoogteprofiel rechts')
+  await p.screenshot({ path: `${UIT}/${s.id}-tocht.png` })
+  // Hut met boekingsinfo
+  await p.click('.nacht >> nth=0')
+  await p.waitForSelector('#rechts-inhoud >> text=Boeken')
+  stap('hutkaart met boeken en ledenkorting')
+  // Boekingslijst
+  await p.click('[data-actie="boekingen"]')
+  await p.waitForSelector('#dialoog:not([hidden]) table')
+  const rijen = await p.locator('#dialoog table tr').count()
+  assert.equal(rijen - 1, s.dagen - 1)
+  stap(`boekingslijst met tijdlijn: ${rijen - 1} nachten`)
+  await p.click('#dialoog-dicht')
+  // Kosten
+  await p.click('[data-actie="kosten"]')
+  await p.waitForSelector('#dialoog:not([hidden]) >> text=Totaal per persoon')
+  const totaal = await p.locator('#dialoog th.getal').innerText()
+  stap(`kostenraming: ${totaal} p.p. (schatting)`)
+  await p.click('#dialoog-dicht')
+  // Opslaan
+  await p.click('[data-actie="bewaar"]')
+  stap('opgeslagen')
+  // Terugweg bij lineair
+  if (s.vorm === 'lineair' && OV) {
+    await p.click('[data-actie="terugweg"]')
+    await p.waitForFunction(() => !document.querySelector('#links-inhoud')?.innerText.includes('Ov-verbinding zoeken'), null, { timeout: 60_000 })
+    const tekst = await p.locator('#links-inhoud').innerText()
+    assert.ok(/Taxi-indicatie/.test(tekst))
+    stap(`terugweg: ${/min, \d+ overstap/.test(tekst) ? 'ov-verbinding gevonden' : 'geen ov gevonden'} + taxi-indicatie`)
+  }
+  // GPX
+  await p.click('[data-actie="gpx"]')
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-actie="gpx-dag"][data-dag="all"]')])
+  const gpxPad = `${UIT}/${s.id}.gpx`
+  await dl.saveAs(gpxPad)
+  const [dl1] = await Promise.all([p.waitForEvent('download'), p.click('[data-actie="gpx-dag"][data-dag="0"]')])
+  await dl1.saveAs(`${UIT}/${s.id}-dag1.gpx`)
+  await p.click('#dialoog-dicht')
+  stap('GPX hele tocht en per dag')
+  // PDF-gids
+  const [venster] = await Promise.all([p.context().waitForEvent('page'), p.click('[data-actie="gids"]')])
+  await venster.waitForLoadState('load')
+  await venster.waitForTimeout(2500)
+  const titels = await venster.locator('h2').allInnerTexts()
+  assert.ok(titels.some((t) => /Boekingslijst/.test(t)) && titels.filter((t) => /^Dag /.test(t)).length === s.dagen)
+  await venster.pdf({ path: `${UIT}/${s.id}-gids.pdf`, format: 'A4' })
+  await venster.close()
+  stap(`PDF-gids: ${titels.length} hoofdstukken`)
+  verslag[s.id] = { start: r.tochten[0].plan.start, hutten: r.tochten[0].hutNamen, dagen: goed.map((e) => ({ van: e.van.naam, naar: e.naar.naam, uren: +e.stats.uren.toFixed(2), km: +(e.stats.afstand / 1000).toFixed(1), op: e.stats.op, af: e.stats.af, top: e.stats.hoogste, ferrata: (e.doorgang || []).map((d) => `${d.ferrata?.naam || d.naam} ${d.label}`), lunch: (e.lunch || []).map((l) => l.naam) })) }
+}
+
+const p = await nieuwePagina()
+const SCENARIO = [
+  { id: 'rosengarten', naam: 'Rosengarten', regio: 'rosengarten', dagen: 5, modus: 'combi', maxFerrata: '3', vorm: 'lus' },
+  { id: 'rosengarten-lineair', naam: 'Rosengarten lineair', regio: 'rosengarten', dagen: 4, modus: 'combi', maxFerrata: '3', vorm: 'lineair' },
+  { id: 'rosengarten-wandel', naam: 'Rosengarten wandelvariant', regio: 'rosengarten', dagen: 5, modus: 'wandel', vorm: 'lus' },
+  { id: 'dachstein', naam: 'Dachstein', regio: 'dachstein', dagen: 4, modus: 'combi', maxFerrata: '3', vorm: 'lus' },
+  { id: 'dachstein-lineair', naam: 'Dachstein lineair', regio: 'dachstein', dagen: 5, modus: 'combi', maxFerrata: '3', vorm: 'lineair' },
+]
+const alleen = process.env.ALLEEN
+for (const s of SCENARIO) if (!alleen || s.id.startsWith(alleen)) await scenario(p, s)
+
+// Bewaren na herladen + vergelijken
+console.log('\nOpslag en vergelijken')
+await p.reload()
+await p.waitForSelector('body[data-klaar="1"]')
+await p.click('[data-tab="tochten"]')
+const n = await p.locator('[data-actie="open"]').count()
+assert.ok(n >= 2)
+stap(`${n} tochten bewaard na herladen`)
+await p.locator('[data-actie="kies-vergelijk"]').nth(0).check()
+await p.locator('[data-actie="kies-vergelijk"]').nth(1).check()
+await p.click('[data-actie="vergelijk"]')
+await p.waitForSelector('#dialoog:not([hidden]) table.vergelijk', { timeout: 120_000 })
+stap('twee tochten naast elkaar vergeleken')
+await p.screenshot({ path: `${UIT}/vergelijk.png` })
+await p.click('#dialoog-dicht')
+// Lagen
+await p.click('#lagen-knop')
+for (const l of ['toppen', 'liften', 'ov', 'gletsjers', 'eten', 'netwerk']) await p.check(`[data-laag="${l}"]`)
+stap('alle lagen aan te zetten')
+// Eigen graad voor een ferrata zonder OSM-graad
+const fid = await p.evaluate(() => window.__huttenkaart.D.ferratas.find((f) => f.rang == null && f.sleutel && f.inGraaf).i)
+await p.evaluate((i) => window.__huttenkaart.toonFerrata(i), fid)
+await p.selectOption('#eigen-graad', '2')
+await p.waitForFunction(() => Object.keys(window.__huttenkaart.S.apparaat.graden).length === 1)
+await p.reload()
+await p.waitForSelector('body[data-klaar="1"]')
+assert.equal(await p.evaluate(() => Object.values(window.__huttenkaart.S.apparaat.graden)[0]), 2)
+await p.evaluate((i) => window.__huttenkaart.toonFerrata(i), fid)
+await p.selectOption('#eigen-graad', '')
+assert.equal(await p.evaluate(() => Object.keys(window.__huttenkaart.S.apparaat.graden).length), 0)
+stap('eigen ferrata-graad instellen, bewaard na herladen, en terugzetten')
+assert.deepEqual(p.fouten, [], `consolefouten: ${p.fouten.join(' | ')}`)
+stap('geen consolefouten op pc')
+
+// Telefoon
+console.log('\nTelefoon')
+const t = await nieuwePagina({ width: 390, height: 844 })
+await t.click('[data-tab="tochten"]')
+await t.screenshot({ path: `${UIT}/telefoon.png` })
+assert.deepEqual(t.fouten, [])
+stap('telefoonscherm laadt zonder fouten')
+
+await writeFile(`${UIT}/verslag.json`, JSON.stringify(verslag, null, 1))
 await browser.close()
-console.log(`\n${geslaagd} controles geslaagd`)
+console.log(`\n${geslaagd} controles geslaagd. Uitvoer in ${UIT}/`)

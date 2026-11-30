@@ -8,7 +8,7 @@
     "serve": "node scripts/serve.mjs",
     "test": "npm run test:unit && npm run lint",
     "test:unit": "node --test tests/*.test.mjs",
-    "test:e2e": "node tests/e2e.mjs && node tests/graad-instellen.mjs",
+    "test:e2e": "node tests/e2e.mjs",
     "lint": "oxlint public tools tests scripts proxy",
     "data": "node tools/bouw/bouw.mjs",
     "data:alle": "node tools/bouw/bouw.mjs rosengarten dachstein"

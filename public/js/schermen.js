@@ -143,7 +143,8 @@ export function terugHtml(terug, plan) {
     : ''
   return `<div class="blok">
     ${terug.fout ? `<div class="waarschuwing">Ov-planner: ${esc(terug.fout)}</div>` : ''}
-    ${ov ? `<p class="klein">Dienstregeling van ${esc(terug.datum)}${terug.vervangend ? ' (zelfde weekdag; je reisdatum ligt verder dan de bekende dienstregeling)' : ''}, vertrek vanaf 14:00:</p><ul class="klein">${ov}</ul>` : terug.ov ? '<p class="klein">Geen ov-verbinding gevonden.</p>' : ''}
+    ${ov ? `<p class="klein">Dienstregeling van ${esc(terug.datum)}${terug.vervangend ? ' (zelfde weekdag: de ov-planner kent alleen de komende ~12 dagen, de zomerdienst kan afwijken)' : ''}, vertrek vanaf 14:00:</p><ul class="klein">${ov}</ul>` : terug.ov ? '<p class="klein">Geen ov-verbinding gevonden.</p>' : ''}
+    ${terug.lopen ? `<p class="klein">🚶 ${esc(terug.lopen)}</p>` : ''}
     <p class="klein">🚕 Taxi-indicatie: ~${terug.taxi.km} km, ~${terug.taxi.minuten} min, ~€${terug.taxi.bedrag} per rit (schatting).</p>
     ${terug.lift ? `<p class="klein">🚡 ${esc(terug.lift)}</p>` : ''}
     <p class="bron">ov: <a href="${TRANSITOUS_BRON}" target="_blank" rel="noopener">Transitous</a> (open data)</p>
@@ -237,9 +238,9 @@ export function boekHtml(boek) {
   <p class="bron">${esc(boek.bron.soort)}, laatst gecheckt ${esc(boek.bron.laatstGecheckt || '?')}</p>`
 }
 
-export function ferrataHtml(f, { route }) {
+export function ferrataHtml(f, { route, eigen }) {
   if (!f) return '<p class="leeg">Onbekende ferrata.</p>'
-  return `<div class="rij">${ferrataPil(f.rang)} <span class="klein">${ferrataLabelLang(f.rang)}</span></div>
+  return `<div class="rij">${ferrataPil(eigen ?? f.rang)} <span class="klein">${ferrataLabelLang(eigen ?? f.rang)}${eigen != null ? ' (jouw eigen graad)' : ''}</span></div>
   <dl class="feiten">
     <dt>Graad (OSM)</dt><dd>${f.origineel?.length ? esc(f.origineel.join(', ')) : 'geen graad in OpenStreetMap'}${f.onbekendM ? ` <span class="pil pil--warn">${hmTekst(f.onbekendM)} zonder graad</span>` : ''}</dd>
     <dt>Genormaliseerd</dt><dd>${ferrataLabelLang(f.rang)} <span class="klein">via_ferrata_scale 1=A … 6=F; zwaarste stuk</span></dd>
@@ -250,6 +251,7 @@ export function ferrataHtml(f, { route }) {
     <dt>Uitstap</dt><dd>${f.uitstap ? `${f.uitstap[2] ? hmTekst(f.uitstap[2]) : ''} <span class="klein">${f.uitstap[1].toFixed(5)}, ${f.uitstap[0].toFixed(5)}</span>` : '?'}</dd>
     ${f.ladders ? `<dt>Ladders</dt><dd>${f.ladders}</dd>` : ''}
   </dl>
+  <label class="veld"><span>Eigen graad (geldt op dit toestel, telt mee in routes en voorstellen)</span><select id="eigen-graad" data-sleutel="${esc(f.sleutel || '')}"><option value="">Graad uit OpenStreetMap</option>${[[0, 'A−'], [1, 'A'], [1.5, 'A/B'], [2, 'B'], [2.5, 'B/C'], [3, 'C'], [3.5, 'C/D'], [4, 'D'], [4.5, 'D/E'], [5, 'E'], [6, 'F']].map(([v, t]) => `<option value="${v}" ${eigen === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
   <p class="klein">Instap = laagste, uitstap = hoogste uiteinde (benadering). Graden uit OpenStreetMap kunnen ontbreken of verouderd zijn; controleer de staat van de ferrata vooraf.</p>
   ${f.web ? `<p>${link(f.web, 'Website')}</p>` : ''}
   <p class="bron">OpenStreetMap${f.relatie ? ` · relatie ${esc(f.relatie)}` : ''}</p>`

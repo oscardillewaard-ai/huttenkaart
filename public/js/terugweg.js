@@ -14,9 +14,10 @@ export const TRANSITOUS_BRON = 'https://transitous.org/sources/'
 export function plandatum(isoDag, vandaag = new Date()) {
   const dag = isoDag ? new Date(`${isoDag}T12:00:00Z`) : new Date(vandaag)
   const verschil = (dag - vandaag) / 864e5
-  if (verschil >= 0 && verschil <= 45) return { datum: dag.toISOString().slice(0, 10), vervangend: false }
+  // Gemeten (30 nov 2026): Transitous kent ongeveer 12 dagen vooruit. Verder weg: dezelfde weekdag binnen 2–8 dagen.
+  if (verschil >= 0 && verschil <= 10) return { datum: dag.toISOString().slice(0, 10), vervangend: false }
   const d = new Date(vandaag)
-  d.setUTCDate(d.getUTCDate() + 7)
+  d.setUTCDate(d.getUTCDate() + 2)
   while (d.getUTCDay() !== dag.getUTCDay()) d.setUTCDate(d.getUTCDate() + 1)
   return { datum: d.toISOString().slice(0, 10), vervangend: true }
 }

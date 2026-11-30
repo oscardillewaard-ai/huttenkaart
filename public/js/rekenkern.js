@@ -23,7 +23,7 @@ export class Rekenkern {
   async gebied(bbox, { liften = true, graden = {} } = {}) {
     await this.start()
     const { g } = await this.data.graafVoor(bbox, { liften })
-    if (g._gradenSleutel !== JSON.stringify(graden)) { zetGraden(g, graden); g._gradenSleutel = JSON.stringify(graden) }
+    if (g._gradenSleutel !== JSON.stringify(graden)) { zetGraden(g, graden, this.data.ferratas); g._gradenSleutel = JSON.stringify(graden) }
     const pt = await this.data.puntenIn(bbox)
     const metN = (x) => ({ ...x, n: x.g ? g.knoopBij(x.g) : -1 })
     return { g, pt, huts: this.data.hutten_in(bbox).map(metN), toegang: pt.toegang.map(metN) }

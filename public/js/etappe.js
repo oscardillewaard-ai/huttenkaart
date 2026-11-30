@@ -79,7 +79,7 @@ export function padStats(g, codes, p = STANDAARD_PROFIEL, { extraM = 0 } = {}) {
       wandel.af += a
       if (E.k[e] >= 3) wegM += l
     }
-    if (E.s[e] > maxSac) maxSac = E.s[e]
+    if (!f && E.s[e] > maxSac) maxSac = E.s[e] // ferrata's tellen op hun ferrata-graad, niet op T
     const n = g.naam(e)
     if (n && !f && namen.at(-1) !== n) namen.push(n)
     for (const [, , h] of g.punten(code)) {

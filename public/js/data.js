@@ -69,7 +69,7 @@ export class AlpenData {
     const [w, s, e, n] = bbox
     const extra = liften
       ? this.liften.filter((l) => l.gDal && l.gBerg && l.dal[0] >= w - 0.05 && l.dal[0] <= e + 0.05 && l.dal[1] >= s - 0.05 && l.dal[1] <= n + 0.05)
-        .map((l) => ({ a: l.gDal, b: l.gBerg, l: l.lengte, duurMin: l.duurMin, id: l.id }))
+        .map((l) => ({ a: l.gDal, b: l.gBerg, l: l.lengte, duurMin: l.duurMin, id: l.id, naam: l.naam, web: l.web }))
       : []
     const samen = voegTegelsSamen(tegels, extra)
     const g = new Graaf(samen)

@@ -48,6 +48,7 @@ function decodeer(t) {
 
 export function maakKaart(el, cb) {
   const map = L.map(el, { zoomControl: false, preferCanvas: true, zoomSnap: 0.5, minZoom: 6, maxZoom: 17 })
+  map.setView([46.5, 10.5], 7)
   L.control.zoom({ position: 'bottomright' }).addTo(map)
   L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map)
   map.attributionControl.setPrefix(false)
@@ -170,6 +171,8 @@ export function maakKaart(el, cb) {
     tekenTegels()
   }
   map.on('moveend', alles)
+  // De kaarthoogte verandert met de panelen (vooral op de telefoon): dan opnieuw meten en tekenen.
+  if (globalThis.ResizeObserver) new ResizeObserver(() => map.invalidateSize({ debounceMoveend: true })).observe(el)
   map.on('click', (ev) => cb.onKaartKlik?.(ev.latlng.lng, ev.latlng.lat))
 
   // ---- De tocht ----

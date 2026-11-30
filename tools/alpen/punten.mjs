@@ -316,7 +316,7 @@ async function main() {
   const uit = {
     gebouwd: vandaag,
     hutten: huttenU.map(({ tags, ...h }) => ({ ...h, osm: { tourism: tags.tourism, amenity: tags.amenity } })),
-    eten: etenZonderHut.map(({ tags, ...e }) => e),
+    eten: etenZonderHut.map(({ tags: _tags, ...e }) => e),
     toegang, toppen, passen, dorpen, liften,
   }
   await writeFile(join(TMP, 'ingedeeld.json'), JSON.stringify(uit))

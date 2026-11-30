@@ -72,7 +72,7 @@ export function sneeuwgrens(iso) {
   const [, m, d] = iso.split('-').map(Number)
   const k = m + (d >= 16 ? 0.5 : 0)
   if (k < 6 || k > 10.5) return 1500 // buiten het zomerseizoen: overal sneeuw mogelijk
-  return SNEEUWGRENS[k.toFixed(1)] ?? 2600
+  return SNEEUWGRENS[k] ?? 2600
 }
 
 /**

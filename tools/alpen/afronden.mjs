@@ -42,7 +42,7 @@ await mkdir(join(UIT, 'p'), { recursive: true })
 
 // Hutten
 const hutten = ing.hutten.map((h) => metSnap({
-  id: h.id, naam: h.naam, lon: h.lon, lat: h.lat, hoogte: h.hoogte, land: h.land, bemand: h.bemand,
+  id: h.id, naam: h.naam || (h.bemand ? 'Naamloze hut' : 'Naamloos bivak'), lon: h.lon, lat: h.lat, hoogte: h.hoogte, land: h.land, bemand: h.bemand,
   club: h.club, beheer: h.beheer, capaciteit: h.capaciteit, seizoen: h.seizoen, winterraum: h.winterraum, reservering: h.reservering,
   contact: h.contact, wikidata: h.wikidata, refugesInfo: h.refugesInfo || null, avId: h.avId || null, sacId: h.sacId || null,
   gegenrecht: h.gegenrecht, reden: h.reden, alias: h.alias || undefined, bron: h.bron, datum: h.datum,
@@ -53,7 +53,7 @@ await writeFile(join(UIT, 'hutten.json'), JSON.stringify({ v: 2, gebouwd: vandaa
 const fers = ferratas.map((f) => {
   const c = ferCijfers.get(f.i)
   return {
-    i: f.i, naam: f.naam, origineel: f.origineel, rang: f.rang, onbekendM: f.onbekendM, lengte: f.lengte,
+    i: f.i, sleutel: `w${Math.min(...f.wegen)}`, naam: f.naam, origineel: f.origineel, rang: f.rang, onbekendM: f.onbekendM, lengte: f.lengte,
     hm: c && Number.isFinite(c.max) ? Math.round(c.max - c.min) : null,
     instap: c?.minP ? [r5(c.minP[0]), r5(c.minP[1]), Math.round(c.min)] : f.uiteinden[0] ? [r5(f.uiteinden[0][0]), r5(f.uiteinden[0][1]), null] : null,
     uitstap: c?.maxP ? [r5(c.maxP[0]), r5(c.maxP[1]), Math.round(c.max)] : f.uiteinden[1] ? [r5(f.uiteinden[1][0]), r5(f.uiteinden[1][1]), null] : null,
