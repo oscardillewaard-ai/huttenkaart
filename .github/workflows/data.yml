@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       gebieden:
-        description: 'Gebied-id\'s, spatie-gescheiden (leeg = alle)'
+        description: "Gebied-ids, spatie-gescheiden (leeg = alle)"
         required: false
         default: ''
 
