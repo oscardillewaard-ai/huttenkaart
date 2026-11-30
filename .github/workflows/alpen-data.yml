@@ -1,0 +1,83 @@
+# Maandelijkse Alpen-data: Geofabrik "Alps"-PBF → pipeline (tools/alpen/) → GitHub Release + deploy.
+# Zie docs/DATA.md en docs/ALPEN-DATA-ONDERZOEK.md. Duurt ~1 uur. Met de hand te starten via "Run workflow".
+# De build stopt (en er komt geen release) als het compleetheidsrapport >2 % terugvalt t.o.v. de vorige release.
+name: Alpen-data
+
+on:
+  schedule:
+    - cron: '17 3 2 * *' # de 2e van elke maand, 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: alpen-data
+  cancel-in-progress: false
+
+jobs:
+  bouw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: pip install osmium==4.3.2
+      - name: Hoogtetegels uit de cache
+        uses: actions/cache@v4
+        with:
+          path: tmp/bron/dem
+          key: dem-z13-v1
+      - name: OSM-extract Alpen (Geofabrik)
+        run: |
+          mkdir -p tmp/pbf
+          curl -fsSL -A "huttenkaart-bouw/2 (github.com/${{ github.repository }})" -o tmp/pbf/alps.osm.pbf https://download.geofabrik.de/europe/alps-latest.osm.pbf
+          ls -la tmp/pbf
+      - name: 1 Extraheren
+        run: python3 -I tools/alpen/extraheer.py tmp/alpen tmp/pbf/alps.osm.pbf && rm -rf tmp/pbf
+      - name: 2 Punten (indeling, Wikidata, clubs)
+        run: node tools/alpen/punten.mjs
+      - name: 3 Ferrata's
+        run: node tools/alpen/ferratas.mjs
+      - name: 4 Tegels
+        run: node tools/alpen/tegels.mjs --werkers 4 && rm -rf tmp/alpen/wegen
+      - name: 5 Afronden
+        run: OSM_DATUM=$(date -u +%Y-%m-%d) node tools/alpen/afronden.mjs
+      - name: 6 Netwerk per profiel
+        run: node tools/alpen/netwerk.mjs --werkers 4 && node tools/alpen/netwerk-kaart.mjs
+      - name: 7 Compleetheidsrapport (stopt bij regressie)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download data-laatste --pattern rapport.json --dir tmp/vorige || echo "geen vorige release"
+          node tools/alpen/rapport.mjs --vorige tmp/vorige/rapport.json
+      - name: 8 PMTiles en GeoJSON
+        run: node --max-old-space-size=6000 tools/alpen/pmtiles.mjs tmp/release/alpen.pmtiles && node tools/alpen/geojson.mjs tmp/release
+      - name: Pakketten maken
+        run: |
+          cp public/data/alpen/rapport.json docs/COMPLEETHEID.md tmp/release/
+          tar -czf tmp/release/app-data.tar.gz -C public/data/alpen index.json hutten.json ferratas.json liften.json rapport.json t p nk
+          tar -czf tmp/release/netwerk-volledig.tar.gz -C public/data/alpen n
+          ls -la tmp/release
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="data-$(date -u +%Y-%m)"
+          NOTITIE="Alpen-data van $(date -u +%Y-%m-%d) (OSM via Geofabrik). Zie COMPLEETHEID.md en ATTRIBUTIE.md."
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" tmp/release/* --title "$TAG" --notes "$NOTITIE" --latest=false
+          gh release delete data-laatste --yes --cleanup-tag || true
+          gh release create data-laatste tmp/release/* --title "Alpen-data (laatste)" --notes "$NOTITIE" --latest
+  deploy:
+    needs: bouw
+    uses: ./.github/workflows/deploy-pages.yml

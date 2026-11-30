@@ -1,4 +1,5 @@
 # Tests op elke pull request en elke push (behalve main, dat doet de deploy-workflow ook).
+# Draait op de bootstrap-data uit git (Rosengarten en Dachstein); de ov-planner wordt in CI niet aangeroepen.
 name: test
 
 on:
@@ -16,6 +17,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: node tools/alpen/bootstrap.mjs zet
       - run: npm test
       - run: npx playwright install --with-deps chromium
-      - run: node scripts/serve.mjs & sleep 2 && node tests/e2e.mjs
+      - run: node scripts/serve.mjs & sleep 2 && GEEN_OV=1 node tests/e2e.mjs

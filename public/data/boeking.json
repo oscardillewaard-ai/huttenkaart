@@ -1,0 +1,10 @@
+{
+  "uitleg": "Eigen bijgehouden lijst met boekingsgegevens per hut. Er bestaat geen open bron voor boekingssystemen en -data, dus dit vul je zelf aan (of laat je aanvullen). Sleutel = hut-id uit de app (bijv. n123456 of w78910, staat onderaan de hutkaart) of een Wikidata-id (Q12345). Velden (allemaal optioneel): systeem (sleutel uit 'systemen'), hrId (id op hut-reservation.org, alleen als je die zelf op hun site hebt opgezocht), url (directe boekingspagina), boekingVanaf (ISO-datum of tekst zoals 'vanaf half januari voor de zomer'), prijsHP en prijsHPLid (halfpension per persoon per nacht, in 'valuta'), valuta, opmerking, laatstGecheckt (ISO-datum), bron (waar je het zag). Geen scraping: alleen zelf nagekeken gegevens.",
+  "systemen": {
+    "hut-reservation": { "naam": "hut-reservation.org", "url": "https://www.hut-reservation.org", "deeplink": "https://www.hut-reservation.org/reservation/book-hut/{hrId}", "noot": "Boekingssysteem van o.a. SAC, DAV, ÖAV en AVS. Alleen een directe link als het hut-id hieronder is ingevuld." },
+    "eigen-site": { "naam": "Website van de hut", "noot": "Boeken via de eigen website, e-mail of telefoon van de hut." },
+    "ffcam": { "naam": "FFCAM-centrale", "url": "https://centrale.ffcam.fr", "noot": "Hutten van de Franse alpenclub." },
+    "telefoon": { "naam": "Telefonisch", "noot": "Alleen telefonisch of per e-mail te reserveren." }
+  },
+  "hutten": {}
+}

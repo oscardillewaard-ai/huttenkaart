@@ -1,32 +1,39 @@
-// Een tocht is een PLAN (hutten in volgorde, optioneel start- en eindpunt, en
-// sleep-punten per etappe) plus een PROFIEL (graad-limieten). De etappes
-// worden daaruit steeds opnieuw uitgerekend op het gebiedspakket: het plan
-// bevat alleen hut-id's en coördinaten, nooit boog-nummers, zodat een
-// nieuwe versie van de data een opgeslagen tocht niet breekt.
+// Een tocht is een PLAN (start, hutten in volgorde, eind, en per etappe optionele via-punten) plus een PROFIEL
+// (graden, liften, gletsjer). Alles wordt daaruit steeds opnieuw uitgerekend op de tegelgraaf: het plan bevat
+// alleen hut-id's en coördinaten, nooit boog-nummers, zodat een nieuwe datarelease een opgeslagen tocht niet breekt.
 import { boogToegestaan, STANDAARD_PROFIEL } from './graaf.js'
 import { padLijn, padProfiel, padSegmenten, padStats, routeVia, wandelAlternatief } from './etappe.js'
-import { F_ONBEKEND, rangVanCode } from './graad.js'
-import { ferrataLabel } from './graad.js'
-import { uren } from './tijd.js'
+import { F_ONBEKEND, rangVanCode, ferrataLabel } from './graad.js'
+import { dagtochten } from './ontdek.js'
+import { ferrataTijd, liftOptie, lunchstops, topUitstappen } from './reis.js'
+import { openInPeriode, sneeuwRisico } from './seizoen.js'
 
-/** Van {type, id, lon, lat} naar een routeerbaar punt {n, nd, naam, lon, lat, id}, of null. */
+const plusDagen = (iso, n) => { if (!iso) return null; const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+
+/**
+ * Van een planpunt naar een routeerbaar punt {n, gd, naam, lon, lat, id, hut?, toegang?}, of null.
+ * @param {{hutten:Map, punten:Map}} data
+ */
 export function maakPunt(g, data, p) {
   if (!p) return null
   if (p.type === 'hut') {
     const h = data.hutten.get(p.id)
-    if (!h || h.n == null) return null
-    return { n: h.n, nd: h.nd || 0, naam: h.naam, lon: h.lon, lat: h.lat, id: h.id, hut: h }
+    if (!h) return null
+    const n = h.g ? g.knoopBij(h.g) : -1
+    if (n < 0) return null
+    return { n, gd: h.gd || 0, naam: h.naam, lon: h.lon, lat: h.lat, id: h.id, hut: h }
   }
-  if (p.type === 'poi') {
-    const q = data.poi.get(p.id)
-    if (q && q.n != null) return { n: q.n, nd: q.nd || 0, naam: q.naam, lon: q.lon, lat: q.lat, id: q.id }
+  const q = p.id ? data.punten.get(p.id) : null
+  const xy = q?.g || p.g
+  if (xy) {
+    const n = g.knoopBij(xy)
+    if (n >= 0) return { n, gd: q?.gd || 0, naam: p.naam || q?.naam, lon: p.lon ?? q.lon, lat: p.lat ?? q.lat, id: p.id || null, toegang: q || p }
   }
   const s = g.dichtstbijzijndeKnoop(p.lon, p.lat, { straalM: 1500 })
   if (!s) return null
-  return { n: s.n, nd: 0, naam: p.naam || 'Punt op de kaart', lon: p.lon, lat: p.lat, id: null }
+  return { n: s.n, gd: Math.round(s.d), naam: p.naam || 'Punt op de kaart', lon: p.lon, lat: p.lat, id: null }
 }
 
-/** De reeks punten van een plan: [start?, ...huts, eind?]. */
 export function planPunten(g, data, plan) {
   const lijst = []
   if (plan.start) lijst.push(plan.start)
@@ -35,7 +42,7 @@ export function planPunten(g, data, plan) {
   return lijst.map((p) => maakPunt(g, data, p))
 }
 
-/** Ferrata-ingangen en -uitgangen op een pad, voor waypoints. */
+/** Ferrata-stukken op een pad (in looprichting), met instap/uitstap en het ferrata-id uit de pipeline. */
 export function ferrataIngangen(g, codes) {
   const uit = []
   let huidig = null
@@ -44,33 +51,44 @@ export function ferrataIngangen(g, codes) {
     const f = g.E.f[e]
     if (f) {
       const pts = g.punten(c)
-      if (!huidig) {
-        huidig = { lon: pts[0][0], lat: pts[0][1], hoogte: pts[0][2], naam: g.naam(e), rang: f === F_ONBEKEND ? null : rangVanCode(f), uit: null }
+      const fid = g.E.fr ? g.E.fr[e] - 1 : -1
+      if (!huidig || (fid >= 0 && huidig.fid >= 0 && fid !== huidig.fid)) {
+        huidig = { fid, lon: pts[0][0], lat: pts[0][1], hoogte: pts[0][2], naam: g.naam(e), rang: f === F_ONBEKEND ? null : rangVanCode(f), onbekend: f === F_ONBEKEND, m: 0, op: 0, af: 0, uit: null }
         uit.push(huidig)
       }
+      const [o, a] = g.opAf(c)
+      huidig.m += g.E.l[e]
+      huidig.op += o
+      huidig.af += a
       huidig.uit = { lon: pts.at(-1)[0], lat: pts.at(-1)[1], hoogte: pts.at(-1)[2] }
       const r = f === F_ONBEKEND ? null : rangVanCode(f)
+      if (f === F_ONBEKEND) huidig.onbekend = true
       if (r != null && (huidig.rang == null || r > huidig.rang)) huidig.rang = r
       if (!huidig.naam) huidig.naam = g.naam(e)
     } else huidig = null
   }
-  return uit
+  return uit.filter((x) => x.m >= 30)
 }
 
 /**
- * Rekent alle etappes van een tocht uit.
- * @returns {{etappes: object[], totaal: object, ontbreekt: string[]}}
+ * Rekent alle etappes en nachten van een tocht uit.
+ * @param {object} extra  {eten:[], toppen:[], ferratas:[] (uit ferratas.json), periode:{van}, details:boolean}
  */
-export function berekenTocht(g, data, plan, profiel = STANDAARD_PROFIEL, { alternatieven = true } = {}) {
+export function berekenTocht(g, data, plan, profiel = STANDAARD_PROFIEL, extra = {}) {
+  const { eten = [], toppen = [], ferratas = [], periode = null, details = true } = extra
   const punten = planPunten(g, data, plan)
   const ontbreekt = []
   const etappes = []
+  const hutKand = [...data.hutten.values()].filter((h, i, a) => h.bemand && h.g && a.indexOf(h) === i).map((h) => ({ ...h, n: g.knoopBij(h.g) })).filter((h) => h.n >= 0)
+  const lunchKand = [...eten.map((e) => ({ ...e, n: e.g ? g.knoopBij(e.g) : -1 })), ...hutKand]
+  const topKand = toppen.map((t) => ({ ...t, n: t.g ? g.knoopBij(t.g) : -1 })).filter((t) => t.n >= 0)
   for (let i = 0; i < punten.length - 1; i++) {
     const a = punten[i]
     const b = punten[i + 1]
+    const datum = plusDagen(periode?.van, i)
     if (!a || !b) {
       ontbreekt.push(!a ? 'startpunt' : 'volgend punt')
-      etappes.push({ nr: i, van: a, naar: b, fout: 'Punt niet aan een pad te koppelen' })
+      etappes.push({ nr: i, datum, van: a, naar: b, fout: 'Punt niet aan een pad te koppelen (geen routedata in dit gebied?)' })
       continue
     }
     const vias = (plan.vias?.[i] || [])
@@ -79,17 +97,55 @@ export function berekenTocht(g, data, plan, profiel = STANDAARD_PROFIEL, { alter
       .map((v) => ({ e: v.e }))
     const r = routeVia(g, profiel, a.n, b.n, vias)
     if (!r) {
-      etappes.push({ nr: i, van: a, naar: b, fout: 'Geen route binnen je graad-limieten' })
+      etappes.push({ nr: i, datum, van: a, naar: b, fout: 'Geen route binnen je graad-limieten' })
       continue
     }
-    const stats = padStats(g, r.codes, profiel, { extraM: (a.nd || 0) + (b.nd || 0) })
-    const alt = alternatieven ? wandelAlternatief(g, profiel, r.codes) : null
-    let altInfo = null
-    if (alt) {
-      const s = padStats(g, alt.alt.codes, profiel, { extraM: (a.nd || 0) + (b.nd || 0) })
-      altInfo = { codes: alt.alt.codes, soort: alt.soort, stats: s, verschil: { uren: s.uren - stats.uren, op: s.op - stats.op, afstand: s.afstand - stats.afstand }, stuk: alt.stuk }
+    const extraM = (a.gd || 0) + (b.gd || 0)
+    const stats = padStats(g, r.codes, profiel, { extraM })
+    const etappe = { nr: i, datum, van: a, naar: b, codes: r.codes, stats, segmenten: padSegmenten(g, r.codes), ingangen: ferrataIngangen(g, r.codes), vias: vias.length }
+    if (details) {
+      const alt = wandelAlternatief(g, profiel, r.codes)
+      if (alt) {
+        const s = padStats(g, alt.alt.codes, profiel, { extraM })
+        etappe.alt = { codes: alt.alt.codes, soort: alt.soort, stats: s, verschil: { uren: s.uren - stats.uren, op: s.op - stats.op, afstand: s.afstand - stats.afstand }, lijn: padLijn(g, alt.alt.vervang).map((q) => [q[0], q[1]]) }
+      }
+      // Doorgang-ferrata's: met volle rugzak, nodig om verder te komen (tenzij er een wandelalternatief is)
+      etappe.doorgang = etappe.ingangen.map((x) => {
+        const f = x.fid >= 0 ? ferratas[x.fid] : null
+        return {
+          ...x, ferrata: f ? { naam: f.naam, origineel: f.origineel, rang: f.rang, lengte: f.lengte, hm: f.hm, instap: f.instap, uitstap: f.uitstap, web: f.web, ladders: f.ladders } : null,
+          tijd: f ? ferrataTijd(f) : null,
+          label: ferrataLabel(x.rang),
+          wandelAlternatief: etappe.alt?.soort === 'ferrata' ? { uren: etappe.alt.verschil.uren, op: etappe.alt.verschil.op } : null,
+        }
+      })
+      etappe.lunch = lunchstops(g, r.codes, lunchKand, profiel, { uitsluiten: [a.id, b.id].filter(Boolean) })
+      const lift = liftOptie(g, a.n, b.n, profiel, stats, { extraM })
+      if (lift) etappe.lift = { ...lift, codes: undefined, lijn: padLijn(g, lift.codes).map((q) => [q[0], q[1]]) }
+      etappe.profiel = padProfiel(g, r.codes)
+      etappe.sneeuw = datum ? sneeuwRisico(etappe.profiel, datum) : null
+      const langs = [...new Set(r.codes.map((c) => g.van(c)))]
+      etappe.toppen = topUitstappen(g, langs.filter((_, k) => k % 3 === 0), topKand, profiel, { maxUren: 1.25, aantal: 2, minWinst: 100 })
     }
-    etappes.push({ nr: i, van: a, naar: b, codes: r.codes, stats, segmenten: padSegmenten(g, r.codes), ingangen: ferrataIngangen(g, r.codes), alt: altInfo, vias: vias.length })
+    etappes.push(etappe)
+  }
+  // Nachten: hut, datum, open in de periode, ferrata-extra's en toppen vanaf de hut
+  const nachten = []
+  const doorgangIds = new Set(etappes.flatMap((e) => (e.ingangen || []).map((x) => x.fid)).filter((x) => x >= 0))
+  for (let i = 0; i < (plan.huts || []).length; i++) {
+    const p = punten[plan.start ? i + 1 : i]
+    if (!p?.hut) { nachten.push({ nr: i, fout: 'hut niet gevonden' }); continue }
+    const datum = plusDagen(periode?.van, i)
+    const nacht = { nr: i, hutId: p.hut.id, datum, open: datum ? openInPeriode(p.hut.seizoen, datum) : null }
+    if (details) {
+      const hutPunt = { n: p.n, nd: p.gd, gd: p.gd }
+      nacht.extra = profiel.modus === 'wandel' ? [] : dagtochten(g, hutPunt, profiel, { maxUren: 7 })
+        .filter((d) => !d.grensOverschreden && !doorgangIds.has(d.fid))
+        .slice(0, 3)
+        .map(({ codes, ...d }) => ({ ...d, lijn: padLijn(g, codes).map((q) => [q[0], q[1]]), ferrata: d.fid >= 0 ? ferratas[d.fid] || null : null }))
+      nacht.toppen = topUitstappen(g, [p.n], topKand, profiel, { maxUren: 3.5, aantal: 3 })
+    }
+    nachten.push(nacht)
   }
   const goed = etappes.filter((e) => e.stats)
   const totaal = {
@@ -102,11 +158,12 @@ export function berekenTocht(g, data, plan, profiel = STANDAARD_PROFIEL, { alter
     maxFerrata: goed.reduce((m, e) => (e.stats.maxFerrata != null && (m == null || e.stats.maxFerrata > m) ? e.stats.maxFerrata : m), null),
     ferrataDagen: goed.filter((e) => e.stats.ferrata).length,
     onbekendeGraad: goed.some((e) => e.stats.ferrataOnbekend),
+    gletsjer: goed.some((e) => e.stats.gletsjerM > 25),
   }
-  return { etappes, totaal, ontbreekt }
+  return { etappes, nachten, totaal, ontbreekt }
 }
 
-/** Gegevens voor GPX: per dag een lijn en waypoints. */
+/** Gegevens voor GPX: per dag een lijn en waypoints (hutten, ferrata-instappen/-uitstappen, lunchstops). */
 export function gpxDagen(g, tocht) {
   const dagen = []
   tocht.etappes.forEach((e, i) => {
@@ -117,9 +174,10 @@ export function gpxDagen(g, tocht) {
     punt(e.naar, e.naar.hut ? 'Lodge' : 'Flag, Red')
     for (const f of e.ingangen) {
       const g1 = f.rang == null ? 'graad onbekend' : `graad ${ferrataLabel(f.rang)}`
-      wp.push({ naam: `Instap ${f.naam || 'via ferrata'}`, lon: f.lon, lat: f.lat, hoogte: f.hoogte, omschrijving: `Via ferrata, ${g1}. Klettersteigset, helm en zekering nodig.`, sym: 'Danger Area' })
-      if (f.uit) wp.push({ naam: `Einde ${f.naam || 'via ferrata'}`, lon: f.uit.lon, lat: f.uit.lat, hoogte: f.uit.hoogte, omschrijving: 'Einde van de beveiligde route.', sym: 'Flag, Blue' })
+      wp.push({ naam: `Instap ${f.naam || 'via ferrata'}`, lon: f.lon, lat: f.lat, hoogte: f.hoogte, omschrijving: `Via ferrata (doorgang), ${g1}. Klettersteigset, helm en handschoenen.`, sym: 'Danger Area' })
+      if (f.uit) wp.push({ naam: `Uitstap ${f.naam || 'via ferrata'}`, lon: f.uit.lon, lat: f.uit.lat, hoogte: f.uit.hoogte, omschrijving: 'Einde van de beveiligde route.', sym: 'Flag, Blue' })
     }
+    for (const l of e.lunch || []) wp.push({ naam: `Lunch: ${l.naam}`, lon: l.lon, lat: l.lat, hoogte: null, omschrijving: l.omweg ? `${l.omweg} min van de route` : 'aan de route', sym: 'Restaurant' })
     dagen.push({ naam: `Dag ${i + 1}: ${e.van.naam} → ${e.naar.naam}`, lijn: padLijn(g, e.codes), waypoints: wp })
   })
   return dagen
@@ -134,8 +192,4 @@ function hutOmschrijving(h) {
   return d.join(' · ')
 }
 
-/** Het hoogteprofiel van één etappe (zie etappe.js). */
 export const etappeProfiel = (g, e) => (e.codes ? padProfiel(g, e.codes) : [])
-
-/** Een grove schatting van de tijd zonder paden: alleen voor tooltips tijdens het slepen. */
-export const luchtlijnUren = (afstandM) => uren(afstandM * 1.3, 0, 0)

@@ -1,12 +1,14 @@
-# Deploy van Huttenkaart naar GitHub Pages. Draait bij een push naar main of met de hand.
+# Deploy van Huttenkaart naar GitHub Pages. Draait bij een push naar main, na een nieuwe Alpen-data-release, of met
+# de hand. Haalt de nieuwste datarelease (data-laatste/app-data.tar.gz) op; zonder release de bootstrap-data uit git.
 # Eerst lint en tests: gaat er iets mis, dan blijft de vorige versie online staan.
-# Alleen public/ gaat naar Pages. Eenmalig: Settings → Pages → Source: "GitHub Actions".
+# Eenmalig: Settings → Pages → Source: "GitHub Actions".
 name: Deploy naar GitHub Pages
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -27,6 +29,19 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Alpen-data ophalen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p public/data/alpen
+          if gh release download data-laatste --pattern app-data.tar.gz --dir tmp; then
+            tar -xzf tmp/app-data.tar.gz -C public/data/alpen
+            echo "datarelease gebruikt"
+          else
+            node tools/alpen/bootstrap.mjs zet
+            echo "geen release: bootstrap-data gebruikt (Rosengarten en Dachstein)"
+          fi
+          du -sh public/data/alpen
       - run: npm test
       - uses: actions/upload-pages-artifact@v3
         with:

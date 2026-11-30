@@ -1,0 +1,14 @@
+{
+  "uitleg": "Officiële aantallen hutten per club, uit docs/ALPEN-DATA-ONDERZOEK.md (status [G] = geverifieerd in de bron, nov 2026). 'alpen' = het deel dat in de Alpen ligt, waar bekend; anders het totaal (dan ligt een klein deel buiten de Alpen en is 100 % niet haalbaar).",
+  "clubs": {
+    "SAC": { "totaal": 153, "alpen": 153, "verplicht": true, "noot": "SAC-hutten; secties beheren daarnaast nog andere hutten, daarom kan onze telling hoger uitkomen" },
+    "DAV": { "totaal": 325, "alpen": 250, "verplicht": true, "noot": "250 van de 325 DAV-hutten liggen in de Alpen" },
+    "ÖAV": { "totaal": 232, "alpen": 232, "verplicht": true, "noot": "totaal; enkele ÖAV-hutten liggen buiten de Alpen (Mühlviertel, Waldviertel)" },
+    "AVS": { "totaal": 11, "alpen": 11, "verplicht": true, "noot": "eigen AVS-hutten (Zuid-Tirol telt 96 hutten in totaal)" },
+    "CAI": { "totaal": 722, "alpen": 638, "verplicht": false, "noot": "722 structuren, waarvan ~84 in de Apennijnen" },
+    "FFCAM": { "totaal": 120, "alpen": null, "verplicht": false, "noot": "ook Pyreneeën en Massif Central" },
+    "PZS": { "totaal": 177, "alpen": null, "verplicht": false, "noot": "heel Slovenië" }
+  },
+  "drempel": 0.95,
+  "maxRegressie": 0.02
+}

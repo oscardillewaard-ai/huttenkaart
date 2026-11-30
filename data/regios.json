@@ -1,14 +1,31 @@
 [
-  {
-    "id": "rosengarten",
-    "naam": "Rosengarten & Latemar",
-    "subtitel": "Dolomieten, Zuid-Tirol / Trentino",
-    "bbox": [11.40, 46.33, 11.98, 46.62]
-  },
-  {
-    "id": "dachstein",
-    "naam": "Dachstein",
-    "subtitel": "Steiermark / Oberösterreich / Salzburg",
-    "bbox": [13.40, 47.36, 14.05, 47.64]
-  }
+  { "id": "rosengarten", "naam": "Rosengarten & Latemar", "land": "IT", "lon": 11.62, "lat": 46.45, "km": 24 },
+  { "id": "dachstein", "naam": "Dachstein", "land": "AT", "lon": 13.64, "lat": 47.48, "km": 22 },
+  { "id": "sella", "naam": "Sella, Puez & Geisler (Gröden)", "land": "IT", "lon": 11.82, "lat": 46.57, "km": 22 },
+  { "id": "brenta", "naam": "Brenta-Dolomieten", "land": "IT", "lon": 10.89, "lat": 46.17, "km": 22 },
+  { "id": "sexten", "naam": "Sextener Dolomieten / Drei Zinnen", "land": "IT", "lon": 12.32, "lat": 46.63, "km": 22 },
+  { "id": "civetta", "naam": "Civetta, Pelmo & Marmolada", "land": "IT", "lon": 12.02, "lat": 46.40, "km": 24 },
+  { "id": "fanes", "naam": "Fanes-Sennes-Prags", "land": "IT", "lon": 12.05, "lat": 46.62, "km": 20 },
+  { "id": "ortler", "naam": "Ortler & Cevedale", "land": "IT", "lon": 10.60, "lat": 46.48, "km": 24 },
+  { "id": "stubai", "naam": "Stubaier Alpen", "land": "AT", "lon": 11.20, "lat": 47.05, "km": 22 },
+  { "id": "zillertal", "naam": "Zillertaler Alpen", "land": "AT", "lon": 11.80, "lat": 47.05, "km": 24 },
+  { "id": "oetztal", "naam": "Ötztaler Alpen", "land": "AT", "lon": 10.90, "lat": 46.85, "km": 24 },
+  { "id": "lechtal", "naam": "Lechtaler Alpen", "land": "AT", "lon": 10.45, "lat": 47.22, "km": 22 },
+  { "id": "karwendel", "naam": "Karwendel", "land": "AT", "lon": 11.45, "lat": 47.40, "km": 20 },
+  { "id": "wilderkaiser", "naam": "Kaisergebirge", "land": "AT", "lon": 12.30, "lat": 47.56, "km": 16 },
+  { "id": "glockner", "naam": "Hohe Tauern / Großglockner", "land": "AT", "lon": 12.70, "lat": 47.08, "km": 24 },
+  { "id": "gesaeuse", "naam": "Gesäuse & Ennstaler Alpen", "land": "AT", "lon": 14.60, "lat": 47.57, "km": 18 },
+  { "id": "silvretta", "naam": "Silvretta & Rätikon", "land": "AT", "lon": 9.95, "lat": 47.00, "km": 24 },
+  { "id": "allgaeu", "naam": "Allgäuer Alpen", "land": "DE", "lon": 10.30, "lat": 47.35, "km": 22 },
+  { "id": "berchtesgaden", "naam": "Berchtesgadener Alpen", "land": "DE", "lon": 12.95, "lat": 47.55, "km": 18 },
+  { "id": "wetterstein", "naam": "Wetterstein & Mieminger Kette", "land": "DE", "lon": 11.05, "lat": 47.40, "km": 18 },
+  { "id": "berner-oberland", "naam": "Berner Oberland", "land": "CH", "lon": 7.95, "lat": 46.58, "km": 24 },
+  { "id": "wallis", "naam": "Wallis (Zermatt, Saas)", "land": "CH", "lon": 7.80, "lat": 46.05, "km": 24 },
+  { "id": "engadin", "naam": "Engadin & Bernina", "land": "CH", "lon": 9.90, "lat": 46.45, "km": 24 },
+  { "id": "glarus", "naam": "Glarner Alpen", "land": "CH", "lon": 9.05, "lat": 46.92, "km": 20 },
+  { "id": "montblanc", "naam": "Mont Blanc", "land": "FR", "lon": 6.87, "lat": 45.88, "km": 24 },
+  { "id": "vanoise", "naam": "Vanoise", "land": "FR", "lon": 6.80, "lat": 45.38, "km": 24 },
+  { "id": "ecrins", "naam": "Écrins", "land": "FR", "lon": 6.35, "lat": 44.90, "km": 24 },
+  { "id": "granparadiso", "naam": "Gran Paradiso", "land": "IT", "lon": 7.27, "lat": 45.52, "km": 22 },
+  { "id": "julisch", "naam": "Julische Alpen", "land": "SI", "lon": 13.83, "lat": 46.37, "km": 22 }
 ]
