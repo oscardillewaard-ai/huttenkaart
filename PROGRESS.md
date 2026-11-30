@@ -33,11 +33,39 @@ zodat de gedeelde opslag van het domein klein blijft.
 ## Gecontroleerd (zelf gedraaid)
 - Hele Alpen lokaal gebouwd: 6419 hutten (4299 bemand, 6045 aan de graaf), 1467 ferrata's, 4655 liften, 383 tegels,
   ~265.000 netwerkverbindingen per profiel. Compleetheid: SAC 157 %, DAV 119 %, ÖAV 95,7 %, AVS 118 % (alle ≥ 95 %).
-- `npm test`: 52 unit-tests groen (op de echte data én op alleen de bootstrap-data), lint schoon.
-- `node tests/e2e.mjs`: 76 controles groen op pc (1440×900) en telefoon: Rosengarten 5 dagen lus, 4 dagen lineair,
+- `npm test`: 60 unit-tests groen (op de echte data én op alleen de bootstrap-data), lint schoon.
+- `node tests/e2e.mjs`: groen op pc (1440×900) en telefoon: Rosengarten 5 dagen lus, 4 dagen lineair,
   wandelvariant; Dachstein 4 dagen lus, 5 dagen lineair; doorgang/extra, lunch, boekingslijst, kosten, GPX, PDF-gids,
-  ov-terugweg (Transitous), opslaan na herladen, vergelijken, lagen, eigen graad, geen consolefouten.
+  ov-terugweg (Transitous), opslaan na herladen, vergelijken, lagen, eigen graad, geen consolefouten; sinds v4 ook de
+  werkwijze: voorstellen bekijken/bladeren/naast elkaar, zoekvraag wijzigen en terug, dagen en nachten doorlopen,
+  nacht vervangen en extra nacht invoegen met ongedaan maken, lege staten.
 - Ferrata-routes vergeleken met ruwe Overpass-geometrie (fixtures): ≥ 90 % van elk stuk binnen 15 m.
+
+## Validatie (docs/VALIDATIE.md)
+Gepubliceerde etappes (40, met bron-URL's), bewegwijzerde routes (OSM-relaties) en een massatest over alle regio's.
+Gevonden en opgelost: gezekerde paden (Berliner Höhenweg 39 → 9,8 km), hoogtemeters (+19 % → +5 %), eenrichting,
+ferrata-tijd van losse ferrata's (nu met opgeteld stijgen/dalen: Bocchette/Ramsauer van de helft te kort naar binnen
+de bronnen), instap/uitstap = echte uiteinden van de OSM-lijn in plaats van laagste/hoogste punt.
+
+## UI-review en werkwijze op de pc (v4)
+Gerenderd bekeken op 1440×900, tablet en iPhone 13 (Playwright), alle staten (leeg, laden, voorstellen, tocht, etappe,
+hut, dialogen, offline). Grootste knelpunt was de werkwijze: voorstellen stonden onder een lang formulier, niet op de
+kaart, en kiezen betekende telkens wisselen van tabblad. Aangepast:
+- Na zoeken: samenvatting van de zoekvraag + voorstellen (formulier dicht, *Wijzig* opent het en *Terug naar de
+  voorstellen* zonder opnieuw te rekenen). Voorstellen als gekleurde, genummerde lijnen op de kaart; muis erboven
+  benadrukt, klikken klapt uit (met "Waarom deze tocht"), ← → bladert, *Naast elkaar* zet ze in een tabel met kies-knop.
+  Per voorstel staafjes met de uren per dag (balans in één oogopslag). Score heet nu "87/100" met uitleg.
+- Tocht: vaste werkbalk, terug naar de voorstellen, ← → en 1–9 door de dagen, knoppen ‹ › in de detailkop (dagen of
+  nachten), vanuit een etappe naar de hut van die nacht, dag onder de muis benadrukt op de kaart.
+- Plan aanpassen: hut op de kaart → *Vervang nacht N* (dichtstbijzijnde nachten) of *Extra nacht* op de plek met de
+  kleinste omweg; via-punten schuiven mee; *Ongedaan maken* in de melding.
+- Kaart: overige hutten, paden en ferrata's gedimd zodra er een tocht of voorstellen staan; ferrata-punten als ▲ (waren
+  oranje rondjes, net als particuliere hutten); vaste legenda; inzoomen op de route zelf in plaats van het rekengebied.
+- Leesbaarheid: ferrata-pillen getint met donkere tekst (wit op B-oranje was 2,3:1, op C-rood 4,4:1; nu ≥ 10:1), alle
+  nieuwe kleurparen ≥ 4,5:1 nagerekend; lijn-iconen in plaats van emoji in de dagplanning; "private" → "Particulier";
+  datums in de boekingslijst leesbaar; lege staten met een vervolgstap; foutmelding in gewone taal met *Opnieuw*.
+- Telefoon: tabnamen breken niet meer af; inzoomen houdt rekening met het detailvenster.
+Niet gedaan (bewust): donkere modus (de topokaart blijft licht), panelen versleepbaar maken.
 
 ## Niet gecontroleerd (aanname)
 - De workflow Alpen-data in GitHub Actions (nog nooit gedraaid; schijf/tijd geschat op ~10 GB en ~1 uur).

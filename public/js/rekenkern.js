@@ -35,7 +35,9 @@ export class Rekenkern {
     const bbox = bboxRond(waar.lon, waar.lat, km)
     const { g, huts, toegang } = await this.gebied(bbox, { liften: !!profiel.liften, graden })
     const zoek = (p) => (p ? toegang.find((t) => t.id === p.id) || { ...p, n: p.g ? g.knoopBij(p.g) : g.dichtstbijzijndeKnoop(p.lon, p.lat, { straalM: 1500 })?.n ?? -1 } : null)
-    const r = genereer(g, { huts, toegang, startVast: zoek(startVast), eindVast: zoek(eindVast) }, opts, profiel)
+    const r = genereer(g, { huts, toegang, startVast: zoek(startVast), eindVast: zoek(eindVast) }, { centrum: [waar.lon, waar.lat], straalKm: km, ...opts, ferrataNaam: (fid) => this.data.ferratas[fid]?.naam }, profiel)
+    // Ferratanamen staan soms alleen op de route-relatie: aanvullen uit de ferrata-index
+    for (const t of r.tochten) for (const e of t.etappes) for (const f of e.stats.ferrataLijst || []) if (!f.naam && f.fr >= 0) f.naam = this.data.ferratas[f.fr]?.naam || ''
     return { ...r, bbox }
   }
 

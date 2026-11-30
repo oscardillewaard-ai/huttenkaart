@@ -85,7 +85,7 @@ export function gidsHtml(t) {
     .kaart { position: relative; overflow: hidden; border-radius: 6px; margin: 3mm 0; background: #e8e6df; }
     .kaart .attr { position: absolute; right: 4px; bottom: 2px; font-size: 7pt; background: rgba(255,255,255,.8); padding: 0 3px; }
     .profiel { width: 700px; height: auto; } .profiel .vlak { fill: #dbe9df; } .profiel .lijn { fill: none; stroke: #2f6b4f; stroke-width: 1.6; } .profiel .lijn--ferrata { stroke-width: 2.6; } .profiel .raster { stroke: #ece8df; } .profiel .as { font-size: 9px; fill: #7a827b; } .profiel .cursor { display: none; }
-    .pil { display: inline-block; padding: 0 6px; border-radius: 8px; font-size: 8.5pt; font-weight: 700; color: #fff; background: #888; } .pil--t { background: #eef1f4; color: #3b4652; } .pil--rood { background: #fbe3e3; color: #8a1c22; } .pil--warn { background: #fdf0d5; color: #7a5600; } .pil--zacht { background: #f1efe9; color: #5d665f; }
+    .pil { display: inline-block; padding: 0 6px; border-radius: 8px; font-size: 8.5pt; font-weight: 700; color: #fff; background: #888; } .pil--t { background: #eef1f4; color: #3b4652; } .pil--rood { background: #fbe3e3; color: #8a1c22; } .pil--warn { background: #fdf0d5; color: #7a5600; } .pil--zacht { background: #f1efe9; color: #5d665f; } .pil--f { background: color-mix(in srgb, var(--k) 22%, #fff); border: 1px solid var(--k); color: #2a1d12; }
     table.t { border-collapse: collapse; width: 100%; font-size: 10pt; } table.t th, table.t td { text-align: left; border-bottom: 1px solid #e2ddd2; padding: 3px 5px; vertical-align: top; }
     .let { background: #fdf0d5; padding: 2mm 3mm; border-radius: 4px; }
     .noprint { position: fixed; top: 8px; right: 8px; } @media print { .noprint { display: none; } }

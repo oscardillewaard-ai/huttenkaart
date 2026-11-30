@@ -2,7 +2,7 @@
 // hoogteprofiel, en een wandelalternatief voor het moeilijkste stuk.
 import { afstand } from './geo.js'
 import { F_ONBEKEND, rangVanCode } from './graad.js'
-import { boogToegestaan, dijkstra, ferrataRangVoor, kostenVoor, LIFT, LIFT_WACHT_MIN, padNaar, STANDAARD_PROFIEL } from './graaf.js'
+import { boogToegestaan, dijkstra, ferrataRangVoor, isGezekerd, kostenVoor, LIFT, LIFT_WACHT_MIN, padNaar, STANDAARD_PROFIEL } from './graaf.js'
 import { ferrataSnelheid, uren, WANDEL } from './tijd.js'
 
 const HUT_PAD_M_PER_UUR = 3500 // het stukje van de hut naar het pad
@@ -30,6 +30,8 @@ export function padStats(g, codes, p = STANDAARD_PROFIEL, { extraM = 0 } = {}) {
   let deel = null
   let gletsjerM = 0
   let ladders = 0
+  let gezekerdM = 0
+  const gezekerd = []
   const liften = []
   for (const code of codes) {
     const e = code >> 1
@@ -44,7 +46,9 @@ export function padStats(g, codes, p = STANDAARD_PROFIEL, { extraM = 0 } = {}) {
     afst += l
     op += o
     af += a
-    const f = E.f[e]
+    const gez = isGezekerd(g, e)
+    const f = gez ? 0 : E.f[e] // gezekerd pad telt als wandelen (met een eigen teller)
+    if (gez) { gezekerdM += l; if (!gezekerd.includes(g.naam(e) || 'gezekerde passage')) gezekerd.push(g.naam(e) || 'gezekerde passage') }
     if (E.gl) gletsjerM += E.gl[e]
     if (E.ld && E.ld[e]) ladders++
     const soort = f ? 'f' : 'w'
@@ -63,7 +67,8 @@ export function padStats(g, codes, p = STANDAARD_PROFIEL, { extraM = 0 } = {}) {
       if (f === F_ONBEKEND) ferOnbekend = true
       else if (maxFer == null || r > maxFer) maxFer = r
       const naam = g.naam(e)
-      if (!huidige || huidige.naam !== naam) {
+      const fid = E.fr ? E.fr[e] - 1 : -1
+      if (!huidige || (fid >= 0 && huidige.fr >= 0 ? huidige.fr !== fid : huidige.naam !== naam)) {
         huidige = { naam, rang: r, m: 0, onbekend: r == null, afgeleid: r == null && E.fa ? (E.fa[e] ? rangVanCode(E.fa[e]) : null) : null, fr: E.fr ? E.fr[e] - 1 : -1, op: 0, af: 0 }
         ferrataLijst.push(huidige)
       }
@@ -79,7 +84,7 @@ export function padStats(g, codes, p = STANDAARD_PROFIEL, { extraM = 0 } = {}) {
       wandel.af += a
       if (E.k[e] >= 3) wegM += l
     }
-    if (!f && E.s[e] > maxSac) maxSac = E.s[e] // ferrata's tellen op hun ferrata-graad, niet op T
+    if (!f && !gez && E.s[e] > maxSac) maxSac = E.s[e] // ferrata's (ook gezekerde stukken) tellen op hun ferrata-graad, niet op T
     const n = g.naam(e)
     if (n && !f && namen.at(-1) !== n) namen.push(n)
     for (const [, , h] of g.punten(code)) {
@@ -112,6 +117,8 @@ export function padStats(g, codes, p = STANDAARD_PROFIEL, { extraM = 0 } = {}) {
     wandelAf: wandel.af,
     gletsjerM,
     ladders,
+    gezekerdM,
+    gezekerd,
     ferrataOnbekend: ferOnbekend,
     wegM,
     ferrataLijst,
@@ -229,7 +236,7 @@ export function wandelAlternatief(g, p, codes) {
     const e = c >> 1
     return E.f[e] ? 10 + (E.f[e] === F_ONBEKEND ? 3 : rangVanCode(E.f[e])) : E.s[e]
   }
-  const heeftFerrata = codes.some((c) => E.f[c >> 1])
+  const heeftFerrata = codes.some((c) => E.f[c >> 1] > 2) // graad 0 / 0+ = gezekerd pad, geen ferrata
   let beste = null
   let start = -1
   const sluit = (eindIdx) => {
@@ -239,7 +246,7 @@ export function wandelAlternatief(g, p, codes) {
     if (!beste || mx > beste.mx || (mx === beste.mx && l > beste.l)) beste = { start, eind: eindIdx, mx, l }
     start = -1
   }
-  const telt = heeftFerrata ? (c) => E.f[c >> 1] > 0 : (c) => E.s[c >> 1] >= 3
+  const telt = heeftFerrata ? (c) => E.f[c >> 1] > 2 : (c) => E.s[c >> 1] >= 3
   codes.forEach((c, i) => {
     if (telt(c)) { if (start < 0) start = i }
     else sluit(i)

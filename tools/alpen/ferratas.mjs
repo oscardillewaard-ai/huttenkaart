@@ -8,18 +8,20 @@
 // Graad: per way het origineel (`via_ferrata_scale`), genormaliseerd met graad.js (0–6 ≈ Schall: 1=A … 6=F).
 // Een way zonder graad blijft in de graaf "onbekend" (regel in CLAUDE.md). Wel bewaren we per way de graad die
 // de rest van dezelfde ferrata heeft (`afgeleid`); de router gebruikt die alleen als je dat zelf aanzet.
-import { readdir, writeFile } from 'node:fs/promises'
-import { createReadStream } from 'node:fs'
+import { readFile, readdir, writeFile } from 'node:fs/promises'
+import { createReadStream, existsSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { join } from 'node:path'
 import { afstand } from '../../public/js/geo.js'
 import { ferrataRang } from '../../public/js/graad.js'
 import { ndjson, TMP } from './gemeen.mjs'
-import { isFerrataWeg, looptJa } from './tegelgraaf.mjs'
+import { eenrichting, isFerrataWeg, looptJa } from './tegelgraaf.mjs'
 import { naamSleutel } from './indeling.mjs'
 
 async function main() {
   const wegen = new Map()
+  // Alleen voor een extractie van vóór v3.1: eenrichtingstags uit eenrichting.py
+  const extraTags = existsSync(join(TMP, 'eenrichting.json')) ? JSON.parse(await readFile(join(TMP, 'eenrichting.json'), 'utf8')) : {}
   const map = join(TMP, 'wegen')
   for (const f of await readdir(map)) {
     const rl = createInterface({ input: createReadStream(join(map, f), 'utf8'), crlfDelay: Infinity })
@@ -27,6 +29,8 @@ async function main() {
       if (!regel.includes('via_ferrata')) continue
       const w = JSON.parse(regel)
       if (wegen.has(w.id) || !isFerrataWeg(w.t) || !looptJa(w.t)) continue
+      const x = extraTags[w.id]
+      if (x) Object.assign(w.t, x)
       wegen.set(w.id, w)
     }
   }
@@ -114,6 +118,7 @@ async function main() {
       lengte: Math.round(lengte),
       bbox: [+w0.toFixed(5), +s0.toFixed(5), +e0.toFixed(5), +n0.toFixed(5)],
       uiteinden,
+      eenrichting: ws.some((w) => eenrichting(w.t) !== 0), // (een deel) alleen in één richting toegestaan, meestal omhoog
       relatie: rel?.id || null,
       wikidata: rel?.tags.wikidata || ws.find((w) => w.t.wikidata)?.t.wikidata || null,
       web: rel?.tags.website || null,

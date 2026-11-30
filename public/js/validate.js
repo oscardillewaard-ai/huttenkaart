@@ -15,6 +15,7 @@ export function schoonProfiel(p) {
     maxSac: Math.min(6, Math.max(1, Math.round(getal(s.maxSac, STANDAARD_PROFIEL.maxSac)))),
     onbekendFerrata: s.onbekendFerrata === true || s.onbekendFerrata === 'ja' ? 'ja' : s.onbekendFerrata === 'afgeleid' ? 'afgeleid' : 'nee',
     gletsjer: !!s.gletsjer,
+    gezekerd: s.gezekerd !== false,
     liften: !!s.liften,
     wegen: s.wegen !== false,
     ferrataVoorkeur: Math.min(1.2, Math.max(0.4, getal(s.ferrataVoorkeur, STANDAARD_PROFIEL.ferrataVoorkeur))),

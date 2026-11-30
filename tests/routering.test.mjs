@@ -62,7 +62,8 @@ test('graad-filter: een ferrata wordt aan zijn ferrata-graad getoetst, niet aan 
     }
     const r = (E.f[e] - 1) / 2
     assert.equal(boogToegestaan(G.g, e, COMBI_C), r <= 3)
-    assert.equal(boogToegestaan(G.g, e, WANDEL), false)
+    // graad 0 / 0+ = gezekerd pad: in een wandeltocht toegestaan (vanaf T3 / T4); echte ferrata's niet
+    assert.equal(boogToegestaan(G.g, e, WANDEL), r < 1)
     if (r > 3) gezien.boven++
     if (E.s[e] > 4 && r <= 3) { gezien.hogeT++; assert.equal(boogToegestaan(G.g, e, COMBI_C), true, 'T-graad blokkeert een ferrata') }
   }

@@ -33,6 +33,8 @@ async function nieuwePagina(viewport = { width: 1440, height: 900 }) {
 
 async function genereer(p, { regio, dagen, modus = 'combi', maxFerrata = '3', vorm = 'lus', van = '2027-09-02' }) {
   await p.click('[data-tab="plan"]')
+  // Na een eerdere zoekvraag staan de voorstellen er; het formulier gaat open via "Wijzig"
+  if (await p.locator('[data-actie="wijzig-criteria"]').count()) await p.click('[data-actie="wijzig-criteria"]')
   await p.selectOption('#plan-form [name=regio]', regio)
   await p.fill('#plan-form [name=van]', van)
   await p.fill('#plan-form [name=dagen]', String(dagen))
@@ -58,6 +60,7 @@ async function scenario(p, s) {
   assert.ok(['parkeer', 'ov', 'lift'].includes(r.tochten[0].plan.start.soort), 'start is geen toegangspunt')
   stap(`start bij een toegangspunt: ${r.tochten[0].plan.start.naam} (${r.tochten[0].plan.start.soort})`)
   await p.screenshot({ path: `${UIT}/${s.id}-voorstellen.png` })
+  if (s.werkwijze) await voorstelWerkwijze(p, r)
   const b = await kiesEerste(p)
   const goed = b.etappes.filter((e) => e.stats)
   assert.equal(goed.length, s.dagen, 'niet alle etappes uitgerekend')
@@ -87,10 +90,12 @@ async function scenario(p, s) {
   await p.waitForSelector('#rechts:not([hidden]) svg.profiel')
   stap('etappe-detail met hoogteprofiel rechts')
   await p.screenshot({ path: `${UIT}/${s.id}-tocht.png` })
+  if (s.werkwijze) await dagWerkwijze(p, s)
   // Hut met boekingsinfo
   await p.click('.nacht >> nth=0')
   await p.waitForSelector('#rechts-inhoud >> text=Boeken')
   stap('hutkaart met boeken en ledenkorting')
+  if (s.werkwijze) await planAanpassen(p, s)
   // Boekingslijst
   await p.click('[data-actie="boekingen"]')
   await p.waitForSelector('#dialoog:not([hidden]) table')
@@ -136,9 +141,113 @@ async function scenario(p, s) {
   verslag[s.id] = { start: r.tochten[0].plan.start, hutten: r.tochten[0].hutNamen, dagen: goed.map((e) => ({ van: e.van.naam, naar: e.naar.naam, uren: +e.stats.uren.toFixed(2), km: +(e.stats.afstand / 1000).toFixed(1), op: e.stats.op, af: e.stats.af, top: e.stats.hoogste, ferrata: (e.doorgang || []).map((d) => `${d.ferrata?.naam || d.naam} ${d.label}`), lunch: (e.lunch || []).map((l) => l.naam) })) }
 }
 
+// ---- Werkwijze op de pc: voorstellen bekijken, bladeren, vergelijken, dagen doorlopen, plan aanpassen ----
+const wachtBerekend = (p) => p.waitForFunction(() => window.__huttenkaart.berekend, null, { timeout: 120_000 })
+
+async function voorstelWerkwijze(p, r) {
+  assert.equal(await p.locator('#plan-form').count(), 0, 'formulier blijft open na zoeken')
+  assert.ok(await p.locator('.criteria').isVisible(), 'geen samenvatting van de zoekvraag')
+  assert.equal(await p.locator('.voorstel').count(), r.tochten.length)
+  stap('na zoeken: samenvatting van de zoekvraag en de voorstellen, formulier dicht')
+  await p.click('.voorstel >> nth=0', { position: { x: 200, y: 70 } })
+  await p.waitForFunction(() => window.__huttenkaart.voorstelActief === 0)
+  assert.ok(await p.locator('.voorstel--actief >> text=Waarom deze tocht').isVisible())
+  if (r.tochten.length > 1) {
+    await p.keyboard.press('ArrowRight')
+    await p.waitForFunction(() => window.__huttenkaart.voorstelActief === 1)
+    await p.keyboard.press('ArrowLeft')
+    await p.waitForFunction(() => window.__huttenkaart.voorstelActief === 0)
+    stap('voorstel aanklikken klapt het uit en benadrukt het op de kaart; ← → bladert')
+    await p.click('[data-actie="vergelijk-voorstellen"]')
+    await p.waitForSelector('#dialoog:not([hidden]) table.vergelijk')
+    assert.equal(await p.locator('#dialoog [data-actie="voorstel"]').count(), r.tochten.length)
+    await p.click('#dialoog-dicht')
+    stap('voorstellen naast elkaar, met per kolom een kies-knop')
+  }
+  await p.click('[data-actie="wijzig-criteria"]')
+  await p.waitForSelector('#plan-form')
+  await p.click('#plan-form [data-actie="naar-voorstellen"]')
+  await p.waitForSelector('.voorstel')
+  stap('zoekvraag wijzigen en zonder opnieuw zoeken terug naar de voorstellen')
+}
+
+async function dagWerkwijze(p, s) {
+  await p.keyboard.press('ArrowRight')
+  await p.waitForFunction(() => window.__huttenkaart.detail?.i === 1)
+  await p.click('#rechts-volgende')
+  await p.waitForFunction(() => window.__huttenkaart.detail?.i === 2)
+  await p.click('#rechts-vorige')
+  await p.waitForFunction(() => window.__huttenkaart.detail?.i === 1)
+  await p.keyboard.press(String(s.dagen))
+  await p.waitForFunction((n) => window.__huttenkaart.detail?.i === n - 1, s.dagen)
+  assert.ok(await p.locator('.blok--actief').isVisible(), 'actieve dag niet in beeld')
+  stap('dagen doorlopen met ← →, de knoppen in de detailkop en cijfertoetsen')
+  // Vanuit dag 1 naar de hut van die nacht, en dan met → naar de volgende nacht
+  await p.keyboard.press('1')
+  await p.waitForFunction(() => window.__huttenkaart.detail?.i === 0)
+  await p.click('#rechts-inhoud [data-actie="hut"]')
+  await p.waitForFunction(() => window.__huttenkaart.detail?.soort === 'hut')
+  const nacht2 = await p.evaluate(() => window.__huttenkaart.huidig.plan.huts[1])
+  await p.keyboard.press('ArrowRight')
+  await p.waitForFunction((id) => window.__huttenkaart.detail?.id === id, nacht2)
+  stap('van een etappe naar de hut van die nacht, en met → naar de volgende nacht')
+  await p.click('[data-actie="naar-voorstellen"]')
+  await p.waitForSelector('.voorstel')
+  await p.click('[data-tab="tocht"]')
+  await p.waitForSelector('[data-actie="etappe"]')
+  stap('van de tocht terug naar de voorstellen en weer terug, zonder opnieuw te rekenen')
+}
+
+async function planAanpassen(p, s) {
+  const voor = await p.evaluate(() => [...window.__huttenkaart.huidig.plan.huts])
+  // Een bemande hut die niet in de tocht zit, vlak bij een van de nachten
+  const id = await p.evaluate(() => {
+    const H = window.__huttenkaart
+    const ids = H.huidig.plan.huts
+    let best = null
+    for (const n of ids.map((x) => H.D.hutMap.get(x))) for (const h of H.D.hutten) {
+      if (ids.includes(h.id) || !h.bemand) continue
+      const d = Math.hypot((h.lon - n.lon) * 76, (h.lat - n.lat) * 111)
+      if (d > 0.3 && (!best || d < best.d)) best = { id: h.id, d }
+    }
+    return best.id
+  })
+  await p.evaluate((x) => window.__huttenkaart.toonHut(x), id)
+  await p.click('[data-actie="hut-vervang"] >> nth=0')
+  await wachtBerekend(p)
+  const na = await p.evaluate(() => window.__huttenkaart.huidig.plan.huts)
+  assert.equal(na.length, voor.length)
+  assert.ok(na.includes(id), 'hut niet in het plan na vervangen')
+  assert.equal((await p.evaluate(() => window.__huttenkaart.berekend.etappes)).filter((e) => e.stats).length, s.dagen)
+  await p.click('#toast button')
+  await wachtBerekend(p)
+  assert.deepEqual(await p.evaluate(() => window.__huttenkaart.huidig.plan.huts), voor)
+  stap('nacht vervangen door een hut van de kaart, route opnieuw uitgerekend, en ongedaan gemaakt')
+  await p.evaluate((x) => window.__huttenkaart.toonHut(x), id)
+  if (await p.locator('[data-actie="hut-in"]').count()) {
+    await p.click('[data-actie="hut-in"]')
+    await wachtBerekend(p)
+    assert.equal((await p.evaluate(() => window.__huttenkaart.huidig.plan.huts)).length, voor.length + 1)
+    await p.click('#toast button')
+    await wachtBerekend(p)
+    assert.deepEqual(await p.evaluate(() => window.__huttenkaart.huidig.plan.huts), voor)
+    stap('extra nacht ingevoegd op de plek met de kleinste omweg, en ongedaan gemaakt')
+  }
+  await p.click('.nacht >> nth=0')
+  await p.waitForSelector('#rechts-inhoud >> text=Boeken')
+}
+
 const p = await nieuwePagina()
+// Lege staten met een vervolgstap (vóór er iets is opgeslagen)
+await p.click('[data-tab="tocht"]')
+assert.ok(await p.locator('#links-inhoud >> text=Nog geen tocht open').isVisible())
+await p.click('#links-inhoud [data-tab="plan"]')
+await p.waitForSelector('#plan-form')
+await p.click('[data-tab="tochten"]')
+assert.ok(await p.locator('#links-inhoud [data-tab="plan"]').isVisible())
+stap('lege staten van Tocht en Mijn tochten wijzen naar Tochten zoeken')
 const SCENARIO = [
-  { id: 'rosengarten', naam: 'Rosengarten', regio: 'rosengarten', dagen: 5, modus: 'combi', maxFerrata: '3', vorm: 'lus' },
+  { id: 'rosengarten', naam: 'Rosengarten', regio: 'rosengarten', dagen: 5, modus: 'combi', maxFerrata: '3', vorm: 'lus', werkwijze: true },
   { id: 'rosengarten-lineair', naam: 'Rosengarten lineair', regio: 'rosengarten', dagen: 4, modus: 'combi', maxFerrata: '3', vorm: 'lineair' },
   { id: 'rosengarten-wandel', naam: 'Rosengarten wandelvariant', regio: 'rosengarten', dagen: 5, modus: 'wandel', vorm: 'lus' },
   { id: 'dachstein', naam: 'Dachstein', regio: 'dachstein', dagen: 4, modus: 'combi', maxFerrata: '3', vorm: 'lus' },

@@ -13,6 +13,11 @@ Adres: `https://oscardillewaard-ai.github.io/huttenkaart/`
 - **Tochtgenerator** (zoals Mountain Beat): regio of eigen startpunt, eerste dag, aantal dagen, max. uren en
   hoogtemeters per dag, max. ferrata- en SAC-graad, max. hoogte, type, lus of lineair, gletsjers en liften ja/nee.
   Uitvoer: gerangschikte complete tochten met uitleg en de beste startpunten (parkeren, ov, lift).
+- **Werkwijze op de pc**: na het zoeken staan de voorstellen naast elkaar op de kaart (elk een kleur en nummer); muis
+  erboven of ← → om ze te bekijken, *Naast elkaar* voor een tabel, *Wijzig* om de zoekvraag aan te passen zonder de
+  voorstellen kwijt te raken. Bij een tocht: ← → of 1–9 door de dagen, vanuit een etappe naar de hut van die nacht,
+  een hut op de kaart aanklikken om een nacht te vervangen of een extra nacht in te voegen (met *Ongedaan maken*), en
+  een vaste werkbalk (opslaan, boeken, kosten, GPX, PDF).
 - **Per etappe**: afstand, ↑/↓ wandelen, tijd (DIN 33466/DAV per deelstuk), tijd op de ferrata (schatting), hoogste
   punt, zwaarste graad, hoogteprofiel, lunch onderweg, liftoptie (tijd en hoogtemeters die het scheelt), toppen,
   sneeuwrisico (schatting) en gletsjeradvies.

@@ -1,6 +1,6 @@
 // HTML-bouwstenen voor de panelen. Puur: krijgt gewone objecten, geeft tekst terug (alle invoer ge-escaped).
 import { ferrataLabel, ferrataLabelLang, sacLabel } from './graad.js'
-import { ferrataKleur, sacKleur } from './kleuren.js'
+import { ferrataKleur, sacKleur, HUT_KLEUR, VOORSTEL_KLEUR } from './kleuren.js'
 import { hmTekst, kmTekst, tijdTekst } from './tijd.js'
 import { profielSvg } from './profielgrafiek.js'
 import { BRONNEN, GLETSJER_ADVIES } from './seizoen.js'
@@ -10,10 +10,15 @@ export const esc = (s) => String(s ?? '').replace(/[<>&"']/g, (c) => ({ '<': '&l
 const url = (u) => (/^https?:\/\//i.test(u || '') ? esc(u) : `https://${esc(u)}`)
 const link = (u, t) => `<a href="${url(u)}" target="_blank" rel="noopener">${esc(t)}</a>`
 const datumTekst = (iso) => (iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) : '')
+// Datums uit lijsten (ISO) leesbaar maken; andere tekst ongemoeid laten
+const misschienDatum = (t) => (/^\d{4}-\d{2}-\d{2}$/.test(t || '') ? new Date(`${t}T12:00:00Z`).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }) : t)
+const uurKort = (u) => (Math.round(u * 10) / 10).toLocaleString('nl-NL')
 const BRONNAAM = { osm: 'OpenStreetMap', wd: 'Wikidata', dem: 'hoogtemodel', afg: 'afgeleid', rf: 'refuges.info' }
 const bronTekst = (b) => (b ? String(b).split(':').map((x) => BRONNAAM[x] || x).join(' via ') : 'onbekend')
 
-export const ferrataPil = (rang, tekst) => `<span class="pil pil--f" style="background:${ferrataKleur(rang)};${rang != null && rang < 2 ? 'color:#3a2a00' : ''}">${esc(tekst ?? ferrataLabel(rang))}</span>`
+// Getinte achtergrond met een stip in de graadkleur en donkere tekst: leesbaar bij elke graad (contrast ≥ 4,5:1)
+// en de kleur sluit aan op de kaart. De graad staat er altijd als tekst bij.
+export const ferrataPil = (rang, tekst) => `<span class="pil pil--f" style="--k:${ferrataKleur(rang)}">${esc(tekst ?? ferrataLabel(rang))}</span>`
 export const sacPil = (t) => (t ? `<span class="pil pil--t" style="border-color:${sacKleur(t)}">${sacLabel(t)}</span>` : '')
 
 export function cijferRegel(s) {
@@ -27,6 +32,7 @@ export function graadPillen(s) {
   if (s.ferrataOnbekend) p.push(ferrataPil(null, 'ferrata: graad onbekend'))
   if (s.maxSac) p.push(sacPil(s.maxSac))
   if (s.gletsjerM > 25) p.push('<span class="pil pil--rood">gletsjer</span>')
+  if (s.gezekerdM > 30) p.push(`<span class="pil pil--zacht" title="${esc((s.gezekerd || []).join(', '))}">gezekerd ${Math.round(s.gezekerdM)} m</span>`)
   if (s.ladders) p.push(`<span class="pil pil--warn">${s.ladders} ladder${s.ladders > 1 ? 's' : ''}</span>`)
   if (s.liften?.length) p.push(`<span class="pil pil--zacht">${s.liften.length} lift</span>`)
   return p.join(' ')
@@ -35,11 +41,12 @@ export function graadPillen(s) {
 // ---------------- Plannen ----------------
 const keuze = (naam, waarde, opties) => `<div class="keuze" role="radiogroup">${opties.map(([w, t]) => `<label><input type="radio" name="${naam}" value="${w}" ${String(w) === String(waarde) ? 'checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div>`
 
-export function planFormulier({ opties, profiel, regios, start, bezig }) {
+export function planFormulier({ opties, profiel, regios, start, bezig, aantalVoorstellen = 0 }) {
   const type = profiel.modus
   return `<form id="plan-form" autocomplete="off">
+  ${aantalVoorstellen ? `<button type="button" class="terug-link" data-actie="naar-voorstellen">‹ Terug naar de ${aantalVoorstellen} voorstellen</button>` : ''}
   <h2>Maak een tocht</h2>
-  <p class="klein">Zoals Mountain Beat: elke nacht een andere hut, je begint bij een parkeerplaats, ov-halte of lift. Kies een regio of klik op de kaart voor een eigen startpunt.</p>
+  <p class="klein">Elke nacht een andere hut. Je start bij een parkeerplaats, ov-halte of lift. Kies een regio, of klik op de kaart voor een eigen startpunt.</p>
   <label class="veld"><span>Regio</span><select name="regio">${regios.map((r) => `<option value="${esc(r.id)}" ${r.id === opties.regio && !start ? 'selected' : ''}>${esc(r.naam)}</option>`).join('')}${start ? `<option value="_start" selected>Startpunt: ${esc(start.naam)}</option>` : ''}</select></label>
   ${start ? `<p class="klein">Startpunt gekozen op de kaart. <button type="button" class="knop knop--klein knop--ghost" data-actie="start-wis">wissen</button></p>` : ''}
   <div class="raster2">
@@ -62,26 +69,88 @@ export function planFormulier({ opties, profiel, regios, start, bezig }) {
       <option value="nee" ${profiel.onbekendFerrata === 'nee' ? 'selected' : ''}>Niet gebruiken (streng)</option>
       <option value="afgeleid" ${profiel.onbekendFerrata === 'afgeleid' ? 'selected' : ''}>Als de rest van die ferrata binnen mijn graad valt</option>
       <option value="ja" ${profiel.onbekendFerrata === 'ja' ? 'selected' : ''}>Altijd (met waarschuwing)</option></select></label>
+    <label class="vink"><input type="checkbox" name="gezekerd" ${profiel.gezekerd !== false ? 'checked' : ''}> Gezekerde passages (graad 0: kabel als leuning, geen klettersteigset) toestaan</label>
     <label class="vink"><input type="checkbox" name="onbemand" ${opties.onbemand ? 'checked' : ''}> Ook onbemande hutten en bivaks</label>
     <label class="veld"><span>Tempo (1 = DIN/DAV-norm)</span><input type="number" name="tempo" min="0.6" max="1.6" step="0.05" value="${profiel.tempo}"></label>
   </details>
-  <button class="knop knop--groot" type="submit" ${bezig ? 'disabled' : ''}>${bezig ? 'Bezig met zoeken…' : 'Maak tochten'}</button>
+  <button class="knop knop--groot" type="submit" ${bezig ? 'disabled' : ''}>${bezig ? 'Bezig met zoeken…' : 'Zoek tochten'}</button>
 </form>`
 }
 
-export function voorstellenHtml(r) {
+const TYPE_NAAM = { wandel: 'Wandelen', combi: 'Combinatie', ferrata: 'Via ferrata' }
+
+/** Korte samenvatting van de zoekvraag boven de voorstellen, met één knop om hem te wijzigen. */
+export function criteriaHtml({ opties, profiel, regioNaam, start }) {
+  const graad = profiel.modus === 'wandel' ? `paden t/m T${profiel.maxSac}` : `ferrata t/m ${ferrataLabel(profiel.maxFerrata)}, paden t/m T${profiel.maxSac}`
+  return `<div class="criteria">
+    <div class="criteria__tekst"><b>${esc(start ? start.naam : regioNaam)}</b> · ${opties.dagen} dagen${opties.van ? ` vanaf ${datumTekst(opties.van)}` : ''}
+      <div class="klein">${TYPE_NAAM[profiel.modus] || ''}: ${graad} · max. ${tijdTekst(opties.maxUurPerDag)} en ${hmTekst(opties.maxHmPerDag)} ↑ per dag · ${opties.vorm === 'lineair' ? 'lineair' : 'lus'}${profiel.liften ? ' · met liften' : ''}${profiel.gletsjer ? ' · gletsjers' : ''}</div>
+    </div>
+    <button class="knop knop--klein knop--rand" data-actie="wijzig-criteria">Wijzig</button>
+  </div>`
+}
+
+export function zoekenHtml(waar) {
+  return `<div class="blok zoeken" role="status"><span class="draaier" aria-hidden="true"></span><div><b>Tochten zoeken rond ${esc(waar)}…</b><div class="klein">Alle hutten, paden en ferrata's in het gebied worden doorgerekend. Dat kan even duren.</div></div></div>`
+}
+
+/** Uren per dag als kleine staafjes: in één oogopslag zie je of de dagen in balans zijn. */
+export function dagBalken(etappes, maxUur = 8) {
+  const schaal = Math.max(maxUur, ...etappes.map((e) => e.stats?.uren || 0))
+  const lijst = etappes.map((e, i) => ({ i, u: e.stats?.uren || 0, op: e.stats?.op || 0, f: e.stats?.ferrataM >= 120 }))
+  return `<div class="dagbalken" role="img" aria-label="Uren per dag: ${lijst.map((d) => uurKort(d.u)).join(', ')}">
+    ${lijst.map((d) => `<div class="dagbalk${d.f ? ' dagbalk--f' : ''}" title="Dag ${d.i + 1}: ${tijdTekst(d.u)}, ↑ ${hmTekst(d.op)}${d.f ? ', met via ferrata' : ''}"><i style="height:${Math.max(8, Math.round((d.u / schaal) * 100))}%"></i><span>${uurKort(d.u)}</span></div>`).join('')}
+    <span class="dagbalken__as">uur per dag${lijst.some((d) => d.f) ? ' · <i class="dagbalken__f"></i> ferrata' : ''}</span>
+  </div>`
+}
+
+export function voorstellenHtml(r, { actief = null, maxUur = 8 } = {}) {
   if (!r) return ''
-  if (r.fout) return `<div class="gevaar">${esc(r.fout)}</div>`
-  const kop = `<div class="sectie-kop">${r.tochten.length} voorstel${r.tochten.length === 1 ? '' : 'len'} · ${r.onderzocht.toLocaleString('nl-NL')} reeksen bekeken${r.afgekapt ? ' (zoeken afgekapt)' : ''}</div>`
-  if (!r.tochten.length) return `${kop}<div class="waarschuwing">${esc(r.opmerking || 'Geen tocht gevonden.')}</div>${startsHtml(r.starts)}`
-  return kop + r.tochten.map((t, i) => `<div class="blok">
-    <div class="rij rij--tussen"><b>${esc(t.plan.start?.naam || 'Start')} · ${t.vorm === 'lus' ? 'lus' : 'lineair'}</b><span class="score" title="score">${t.score}</span></div>
-    <div class="klein">${t.hutNamen.map(esc).join(' → ')}</div>
+  if (r.fout) return `<div class="gevaar"><b>Zoeken lukte niet.</b> ${esc(r.fout)}<div class="rij" style="margin-top:8px"><button class="knop knop--klein" data-actie="opnieuw-zoeken">Opnieuw proberen</button><button class="knop knop--klein knop--rand" data-actie="wijzig-criteria">Zoekvraag wijzigen</button></div></div>`
+  if (!r.tochten.length) return `<div class="waarschuwing"><b>Geen tocht gevonden.</b> ${esc(r.opmerking || '')}<div class="rij" style="margin-top:8px"><button class="knop knop--klein knop--rand" data-actie="wijzig-criteria">Zoekvraag wijzigen</button></div></div>${startsHtml(r.starts)}`
+  const kop = `<div class="rij rij--tussen voorstellen-kop"><h2 tabindex="-1" title="${r.onderzocht.toLocaleString('nl-NL')} combinaties van hutten doorgerekend">${r.tochten.length} voorstel${r.tochten.length === 1 ? '' : 'len'}</h2>${r.tochten.length > 1 ? '<button class="knop knop--klein knop--ghost" data-actie="vergelijk-voorstellen">Naast elkaar</button>' : ''}</div>
+  <p class="klein">Beste eerst. Klik een voorstel om het op de kaart te zien (← → bladert), en kies er een om per dag uit te werken.</p>`
+  return kop + r.tochten.map((t, i) => {
+    const op = actief === i
+    const minder = t.redenen.filter((x) => !x.goed)
+    const goed = t.redenen.filter((x) => x.goed)
+    const fDagen = t.etappes.filter((e) => e.stats.ferrata && e.stats.ferrataM >= 120).length
+    return `<article class="blok voorstel${op ? ' voorstel--actief' : ''}" data-actie="voorstel-toon" data-licht="v${i}" data-i="${i}">
+    <div class="voorstel__kop"><span class="voorstel__nr" style="background:${VOORSTEL_KLEUR[i % VOORSTEL_KLEUR.length]}" aria-hidden="true">${i + 1}</span><button class="voorstel__titel" data-actie="voorstel-toon" data-i="${i}" aria-expanded="${op}"><span class="sr">Voorstel ${i + 1}: </span>${esc(t.plan.start?.naam || 'Start')} · ${t.vorm === 'lus' ? 'lus' : 'lineair'}</button><span class="score" title="Hoe goed deze tocht bij je zoekvraag past (0–100): balans tussen de dagen, aandeel ferrata, weinig asfalt, geen dubbele paden, clubhutten en een goede start.">${t.score}<small>/100</small></span></div>
+    <div class="klein voorstel__hutten">${t.hutNamen.map(esc).join(' → ')}</div>
     ${cijferRegel(t.totaal)}
-    <div class="badges">${graadPillen(t.totaal)} ${t.etappes.filter((e) => e.stats.ferrata).length ? `<span class="pil pil--zacht">${t.etappes.filter((e) => e.stats.ferrata && e.stats.ferrataM >= 120).length} ferrata-dag(en)</span>` : ''}</div>
-    <ul class="redenen">${t.redenen.map((x) => `<li class="${x.goed ? '' : 'minder'}">${esc(x.tekst)}</li>`).join('')}</ul>
-    <div class="rij" style="margin-top:8px"><button class="knop knop--klein" data-actie="voorstel" data-i="${i}">Bekijk en plan</button></div>
-  </div>`).join('') + startsHtml(r.starts)
+    ${dagBalken(t.etappes, maxUur)}
+    <div class="badges">${graadPillen(t.totaal)}${fDagen ? ` <span class="pil pil--zacht">${fDagen} ferrata-dag${fDagen > 1 ? 'en' : ''}</span>` : ''}</div>
+    ${minder.length ? `<ul class="redenen">${minder.map((x) => `<li class="minder">${esc(x.tekst)}</li>`).join('')}</ul>` : ''}
+    ${op ? `<div class="sectie-kop">Waarom deze tocht</div><ul class="redenen">${goed.map((x) => `<li>${esc(x.tekst)}</li>`).join('')}</ul>` : ''}
+    <div class="rij" style="margin-top:8px"><button class="knop knop--klein${op ? '' : ' knop--rand'}" data-actie="voorstel" data-i="${i}">Kies deze tocht</button></div>
+  </article>`
+  }).join('') + startsHtml(r.starts)
+}
+
+/** Voorstellen naast elkaar, met per kolom een knop om te kiezen. Beste waarde per rij gemarkeerd. */
+export function vergelijkVoorstellenHtml(tochten) {
+  const rij = (naam, f, beter) => {
+    const w = tochten.map(f)
+    const getallen = w.map((x) => (typeof x === 'number' ? x : null))
+    const best = beter && getallen.every((x) => x != null) ? (beter === 'laag' ? Math.min(...getallen) : Math.max(...getallen)) : null
+    return `<tr><th>${naam}</th>${w.map((x, i) => `<td class="${best != null && getallen[i] === best ? 'beste' : ''}">${typeof x === 'number' ? x.toLocaleString('nl-NL', { maximumFractionDigits: 1 }) : x}</td>`).join('')}</tr>`
+  }
+  return `<p class="klein">Groen = beste waarde in de rij. Tijden en hoogtemeters zijn schattingen.</p>
+  <div class="tabel-scroll"><table class="vergelijk"><thead><tr><th></th>${tochten.map((t, i) => `<th><span class="voorstel__nr" style="background:${VOORSTEL_KLEUR[i % VOORSTEL_KLEUR.length]}">${i + 1}</span> ${esc(t.plan.start?.naam || 'Start')}<div style="margin-top:6px"><button class="knop knop--klein" data-actie="voorstel" data-i="${i}">Kies</button></div></th>`).join('')}</tr></thead><tbody>
+    ${rij('Score', (t) => t.score, 'hoog')}
+    ${rij('Vorm', (t) => (t.vorm === 'lus' ? 'lus' : 'lineair'))}
+    ${rij('Totale tijd (u)', (t) => +t.totaal.uren.toFixed(1), 'laag')}
+    ${rij('Zwaarste dag (u)', (t) => +Math.max(...t.etappes.map((e) => e.stats.uren)).toFixed(1), 'laag')}
+    ${rij('Lichtste dag (u)', (t) => +Math.min(...t.etappes.map((e) => e.stats.uren)).toFixed(1))}
+    ${rij('Afstand (km)', (t) => +(t.totaal.afstand / 1000).toFixed(1))}
+    ${rij('Stijgen (m)', (t) => t.totaal.op, 'laag')}
+    ${rij('Hoogste punt (m)', (t) => t.totaal.hoogste)}
+    ${rij('Zwaarste ferrata', (t) => (t.totaal.maxFerrata != null ? ferrataLabel(t.totaal.maxFerrata) : 'geen'))}
+    ${rij('Ferrata-dagen', (t) => t.etappes.filter((e) => e.stats.ferrata && e.stats.ferrataM >= 120).length, 'hoog')}
+    ${rij('Aandachtspunten', (t) => t.redenen.filter((x) => !x.goed).length, 'laag')}
+    ${rij('Hutten', (t) => t.hutNamen.map(esc).join('<br>'))}
+  </tbody></table></div>`
 }
 
 export function startsHtml(starts) {
@@ -90,44 +159,73 @@ export function startsHtml(starts) {
 }
 
 // ---------------- Tocht: dagplanning ----------------
-export function tochtHtml({ naam, berekend, plan, opgeslagen, periode, actief, vorm, terug }) {
-  if (!plan) return '<p class="leeg">Nog geen tocht. Maak er een onder "Plannen", of open een opgeslagen tocht.</p>'
-  if (!berekend) return '<p class="leeg">Tocht uitrekenen…</p>'
+/** Ferrata-doorgangen: korte naamloze stukjes samenvatten in plaats van elk een eigen kaartje. */
+export function doorgangDelen(lijst = []) {
+  const kort = (d) => !(d.ferrata?.naam || d.naam) && (d.m ?? 0) < 60
+  return { hoofd: lijst.filter((d) => !kort(d)), kort: lijst.filter(kort) }
+}
+
+const adviesTekst = (a) => `Korter met ${esc(a.tekst)}: ${tijdTekst(a.uren)} in plaats van ${tijdTekst(a.nu)}`
+
+export function legeTochtHtml({ aantalOpgeslagen }) {
+  return `<div class="leeg-staat">
+    <h2>Nog geen tocht open</h2>
+    <p class="klein">Laat tochten voorstellen op basis van regio, dagen en graad, of open een tocht die je eerder opsloeg.</p>
+    <div class="rij"><button class="knop" data-tab="plan">Tochten zoeken</button>${aantalOpgeslagen ? `<button class="knop knop--rand" data-tab="tochten">Mijn tochten (${aantalOpgeslagen})</button>` : ''}</div>
+  </div>`
+}
+
+export function tochtHtml({ naam, berekend, plan, opgeslagen, periode, actief, vorm, terug, aantalVoorstellen = 0, aantalOpgeslagen = 0 }) {
+  if (!plan) return legeTochtHtml({ aantalOpgeslagen })
+  const terugLink = aantalVoorstellen ? `<button class="terug-link" data-actie="naar-voorstellen">‹ Terug naar de ${aantalVoorstellen} voorstellen</button>` : ''
+  if (!berekend) return `${terugLink}<div class="blok zoeken" role="status"><span class="draaier" aria-hidden="true"></span><b>Tocht uitrekenen…</b></div>`
   const t = berekend.totaal
+  const n = berekend.etappes.length
   const dagen = berekend.etappes.map((e, i) => {
-    const n = berekend.nachten[i]
+    const nacht = berekend.nachten[i]
     const s = e.stats
-    const fer = (e.doorgang || []).map((d) => `${ferrataPil(d.rang, `${d.label} doorgang`)} <span class="klein">${esc(d.ferrata?.naam || d.naam || 'via ferrata')}</span>`).join(' ')
-    const blok = `<div class="blok blok--klik dag ${actief === i ? 'blok--actief' : ''}" data-actie="etappe" data-i="${i}">
+    const { hoofd, kort } = doorgangDelen(e.doorgang)
+    const fer = hoofd.map((d) => `${ferrataPil(d.rang, `${d.label}`)} <span class="klein">${esc(d.ferrata?.naam || d.naam || 'via ferrata')}</span>`).join(' ') + (kort.length ? ` <span class="klein">+ ${kort.length} kort stuk${kort.length > 1 ? 'jes' : 'je'} zonder naam</span>` : '')
+    const blok = `<div class="blok blok--klik dag ${actief === i ? 'blok--actief' : ''}" data-actie="etappe" data-licht="d${i}" data-i="${i}">
       <div class="dag__kop"><span class="dag__nr">Dag ${i + 1}</span><span class="dag__titel">${esc(e.van?.naam || '?')} → ${esc(e.naar?.naam || '?')}</span></div>
       ${e.datum ? `<div class="dag__datum">${datumTekst(e.datum)}</div>` : ''}
       ${e.fout ? `<div class="gevaar">${esc(e.fout)}</div>` : `${cijferRegel(s)}
       <div class="badges">${graadPillen(s)}</div>
       ${fer ? `<div class="mini">${fer}</div>` : ''}
-      ${e.lunch?.length ? `<div class="mini">🍴 Lunch: <b>${e.lunch.slice(0, 2).map((l) => esc(l.naam)).join(', ')}</b>${e.lunch.length > 2 ? ` +${e.lunch.length - 2}` : ''}</div>` : '<div class="mini">🍴 Geen lunchplek onderweg gevonden: neem eten mee.</div>'}
-      ${e.lift ? `<div class="mini">🚡 Met lift: ${tijdTekst(e.lift.scheeltUren)} en ${hmTekst(Math.max(0, e.lift.scheeltOp))} ↑ minder</div>` : ''}
+      ${e.lunch?.length ? `<div class="mini">${ico('eten')} Lunch: <b>${e.lunch.slice(0, 2).map((l) => esc(l.naam)).join(', ')}</b>${e.lunch.length > 2 ? ` +${e.lunch.length - 2}` : ''}</div>` : `<div class="mini">${ico('eten')} Geen lunchplek onderweg gevonden: neem eten mee.</div>`}
+      ${e.advies ? `<div class="mini"><span class="pil pil--warn">omweg</span> ${adviesTekst(e.advies)}</div>` : ''}
+      ${e.lift ? `<div class="mini">${ico('lift')} Met lift: ${tijdTekst(e.lift.scheeltUren)} en ${hmTekst(Math.max(0, e.lift.scheeltOp))} ↑ minder</div>` : ''}
       ${e.sneeuw && e.sneeuw.niveau !== 'laag' ? `<div class="mini"><span class="pil ${e.sneeuw.niveau === 'hoog' ? 'pil--rood' : 'pil--warn'}">sneeuw: ${e.sneeuw.niveau} (schatting)</span></div>` : ''}`}
     </div>`
-    const nacht = n && !n.fout ? `<div class="nacht" data-actie="hut" data-id="${esc(n.hutId)}">🛏 <span>Nacht ${i + 1}: <b>${esc(e.naar?.naam)}</b>${n.open === false ? ' <span class="pil pil--rood">dicht volgens OSM</span>' : n.open == null && n.datum ? ' <span class="pil pil--warn">seizoen onbekend</span>' : ''}${n.extra?.length ? ` · ${n.extra.length} ferrata-extra` : ''}${n.toppen?.length ? ` · ${n.toppen.length} top` : ''}</span></div>` : ''
-    return blok + nacht
+    const nachtHtml = nacht && !nacht.fout ? `<button class="nacht" data-actie="hut" data-id="${esc(nacht.hutId)}">${ico('bed')} <span>Nacht ${i + 1}: <b>${esc(e.naar?.naam)}</b>${nacht.open === false ? ' <span class="pil pil--rood">dicht volgens OSM</span>' : nacht.open == null && nacht.datum ? ' <span class="pil pil--warn">seizoen onbekend</span>' : ''}${nacht.extra?.length ? ` · ${nacht.extra.length} ferrata-extra` : ''}${nacht.toppen?.length ? ` · ${nacht.toppen.length} top` : ''}</span></button>` : ''
+    return blok + nachtHtml
   }).join('')
-  return `<div class="rij rij--tussen"><input id="tocht-naam" value="${esc(naam)}" aria-label="Naam van de tocht" style="font-weight:700;font-size:1.05rem;border-color:transparent;background:transparent;padding-left:0"></div>
-  <div class="klein">${vorm === 'lineair' ? 'Lineair' : 'Lus'}${periode?.van ? ` · vanaf ${datumTekst(periode.van)}` : ''}${opgeslagen ? ' · opgeslagen' : ' · nog niet opgeslagen'}</div>
-  <div class="blok" style="margin-top:8px">${cijferRegel(t)}<div class="badges">${graadPillen({ ...t, maxSac: Math.max(...berekend.etappes.map((e) => e.stats?.maxSac || 0)) })}${t.gletsjer ? ' <span class="pil pil--rood">gletsjer</span>' : ''}</div></div>
-  <div class="rij">
-    ${opgeslagen ? '' : '<button class="knop knop--klein" data-actie="bewaar">Opslaan</button>'}
-    <button class="knop knop--klein knop--rand" data-actie="boekingen">Boekingslijst</button>
+  return `${terugLink}
+  <input id="tocht-naam" class="tocht-naam" value="${esc(naam)}" aria-label="Naam van de tocht (klik om te wijzigen)" title="Klik om de naam te wijzigen">
+  <div class="klein">${vorm === 'lineair' ? 'Lineair' : 'Lus'} · ${n} dagen${periode?.van ? ` · vanaf ${datumTekst(periode.van)}` : ''}</div>
+  <div class="werkbalk" role="toolbar" aria-label="Tocht">
+    ${opgeslagen ? '<span class="pil pil--goed" title="Wijzigingen worden meteen bewaard">✓ opgeslagen</span>' : '<button class="knop knop--klein" data-actie="bewaar">Opslaan</button>'}
+    <button class="knop knop--klein knop--rand" data-actie="boekingen" title="Per nacht: boekingssysteem, links en wanneer boeken">Boeken</button>
     <button class="knop knop--klein knop--rand" data-actie="kosten">Kosten</button>
     <button class="knop knop--klein knop--rand" data-actie="gpx">GPX</button>
-    <button class="knop knop--klein knop--rand" data-actie="gids">PDF-gids</button>
+    <button class="knop knop--klein knop--rand" data-actie="gids" title="Printbare gids met alle dagen, hutten en de boekingslijst">PDF</button>
   </div>
+  <div class="blok">${cijferRegel(t)}${dagBalken(berekend.etappes)}<div class="badges">${graadPillen({ ...t, maxSac: Math.max(...berekend.etappes.map((e) => e.stats?.maxSac || 0)) })}${t.gletsjer ? ' <span class="pil pil--rood">gletsjer</span>' : ''}</div></div>
   <div class="sectie-kop">Startpunt</div>
   ${startBlok(plan.start, berekend)}
-  <div class="sectie-kop">Dagplanning</div>
+  <div class="rij rij--tussen"><div class="sectie-kop">Dagplanning</div><span class="klein sneltoets-hint">← → of 1–${Math.min(9, n)}: andere dag</span></div>
   ${dagen}
   ${vorm === 'lineair' ? `<div class="sectie-kop">Terug naar de auto</div>${terugHtml(terug, plan)}` : ''}
   ${veiligheidHtml(berekend)}`
 }
+
+/** Kleine lijn-iconen (SVG) in plaats van emoji: overal gelijk en ze erven de tekstkleur. */
+const ICONEN = {
+  bed: '<path d="M3 18v-9M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11.5" r="1.6"/>',
+  eten: '<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M16 21V3c-2 1.5-3 4-3 7h3"/>',
+  lift: '<path d="M3 5l18-2M12 4v5"/><rect x="7" y="9" width="10" height="9" rx="2"/><path d="M7 13h10"/>',
+}
+export const ico = (n) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONEN[n] || ''}</svg>`
 
 function startBlok(start, b) {
   if (!start) return '<p class="leeg">Geen startpunt.</p>'
@@ -163,10 +261,11 @@ function veiligheidHtml(b) {
 }
 
 // ---------------- Details rechts ----------------
-export function etappeHtml(e, i) {
+export function etappeHtml(e, i, { n = null, nacht = null } = {}) {
   if (e.fout) return `<div class="gevaar">${esc(e.fout)}</div>`
   const s = e.stats
-  return `<div class="klein">Dag ${i + 1}${e.datum ? ` · ${datumTekst(e.datum)}` : ''}</div>
+  const { hoofd, kort } = doorgangDelen(e.doorgang)
+  return `<div class="klein">Dag ${i + 1}${n ? ` van ${n}` : ''}${e.datum ? ` · ${datumTekst(e.datum)}` : ''}</div>
   ${cijferRegel(s)}
   <div class="badges">${graadPillen(s)}</div>
   ${profielSvg(e.profiel, { b: 380, h: 140 })}
@@ -177,7 +276,9 @@ export function etappeHtml(e, i) {
     <dt>Hoogste punt</dt><dd>${s.hoogste != null ? hmTekst(s.hoogste) : 'onbekend'}</dd>
     <dt>Zwaarste graad</dt><dd>${s.maxFerrata != null ? ferrataLabelLang(s.maxFerrata) : 'geen ferrata'}${s.maxSac ? `, pad ${sacLabel(s.maxSac)}` : ''}</dd>
   </dl>
-  ${(e.doorgang || []).length ? `<div class="sectie-kop">Via ferrata's (doorgang, met volle rugzak)</div>${e.doorgang.map((d) => ferrataKort(d, 'doorgang')).join('')}` : ''}
+  ${e.naar?.hut ? `<button class="nacht nacht--detail" data-actie="hut" data-id="${esc(e.naar.id)}">${ico('bed')} <span>Overnachting: <b>${esc(e.naar.naam)}</b>${nacht?.open === false ? ' <span class="pil pil--rood">dicht volgens OSM</span>' : ''} <span class="klein">boeken, seizoen, extra's ›</span></span></button>` : ''}
+  ${hoofd.length || kort.length ? `<div class="sectie-kop">Via ferrata's (doorgang, met volle rugzak)</div>${hoofd.map((d) => ferrataKort(d, 'doorgang')).join('')}${kort.length ? `<p class="klein">Plus ${kort.length} kort ferrata-stuk${kort.length > 1 ? 'jes' : 'je'} zonder naam (samen ${hmTekst(Math.round(kort.reduce((t, d) => t + (d.m || 0), 0)))}), graad ${kort.map((d) => ferrataLabel(d.rang)).join(', ')}.</p>` : ''}` : ''}
+  ${e.advies ? `<div class="waarschuwing"><b>${adviesTekst(e.advies)}</b> (${kmTekst(e.advies.afstand)}). Met jouw graden loopt de route om; pas ze aan onder Plannen als je dat aandurft.</div>` : ''}
   ${e.alt ? `<div class="sectie-kop">Wandelalternatief</div><div class="blok"><p class="klein">${e.alt.soort === 'ferrata' ? 'Zonder ferrata' : 'Een graad lichter'}: ${tijdTekst(e.alt.stats.uren)}, ↑ ${hmTekst(e.alt.stats.op)} (${e.alt.verschil.uren >= 0 ? '+' : '−'}${tijdTekst(Math.abs(e.alt.verschil.uren))}). Gestippeld op de kaart.</p><button class="knop knop--klein knop--rand" data-actie="alt-gebruik" data-i="${i}">Gebruik wandelvariant</button></div>` : ''}
   <div class="sectie-kop">Lunch onderweg</div>
   ${e.lunch?.length ? `<div class="blok"><table class="tabel">${e.lunch.map((l) => `<tr><td>${l.soort === 'hut' ? '🛖' : '🍴'} ${esc(l.naam)}${l.opening ? `<div class="klein">${esc(l.opening)}</div>` : ''}</td><td class="getal">km ${l.km.toFixed(1).replace('.', ',')}</td><td class="getal">${l.omweg ? `+${l.omweg} min` : 'aan de route'}</td></tr>`).join('')}</table><p class="bron">OpenStreetMap; openingstijden vaak onvolledig</p></div>` : '<p class="klein">Geen hut of alm binnen 10 minuten van de route gevonden.</p>'}
@@ -203,14 +304,32 @@ export function nachtExtraHtml(n) {
   ${n.toppen?.length ? `<div class="sectie-kop">Toppen vanuit de hut</div>${n.toppen.map((t) => `<div class="blok blok--klik" data-actie="top" data-lon="${t.lon}" data-lat="${t.lat}"><b>▲ ${esc(t.naam)}</b> ${t.hoogte ? hmTekst(t.hoogte) : ''}<div class="mini">${tijdTekst(t.rondUren)} heen en terug, ↑ ${hmTekst(t.op)}${t.maxSac ? `, ${sacLabel(t.maxSac)}` : ''}${t.ferrata ? `, via ferrata ${ferrataLabel(t.maxFerrata)}` : ''}</div></div>`).join('')}` : ''}`
 }
 
-export function hutHtml(h, { boek, nacht, inTocht }) {
+// OSM-waarden als "private" leesbaar maken; club "prive" is onze eigen indeling
+const PARTICULIER = /^(private?|privat[oe]?|priv[ée]e?|privately owned)$/i
+export function eigenaarTekst(h) {
+  const club = h.club && !['anders'].includes(h.club) ? (h.club === 'prive' ? 'particulier' : h.club === 'gemeente' ? 'gemeente' : h.club) : null
+  const beheer = h.beheer ? (PARTICULIER.test(h.beheer.trim()) ? 'Particulier' : h.beheer) : null
+  if (!beheer) return club ? club[0].toUpperCase() + club.slice(1) : 'onbekend'
+  return club && club.toLowerCase() !== beheer.toLowerCase() ? `${esc(beheer)} (${esc(club)})` : esc(beheer)
+}
+
+/** Knoppen om het plan met deze hut aan te passen (alleen als er een tocht open is). */
+function bewerkHtml(bewerk) {
+  if (!bewerk) return ''
+  if (bewerk.nacht != null) return `<div class="rij"><span class="klein">Nacht ${bewerk.nacht + 1} van je tocht.</span><button class="knop knop--klein knop--rand" data-actie="hut-uit">Uit de tocht halen</button></div>`
+  return `<div class="sectie-kop">In je tocht</div><div class="bewerk">
+    ${bewerk.invoeg ? `<div class="bewerk__optie"><button class="knop knop--klein" data-actie="hut-in" data-pos="${bewerk.invoeg.pos}">Extra nacht ${bewerk.invoeg.pos + 1}</button><span class="klein">tussen ${esc(bewerk.invoeg.tussen)}: daar is de omweg het kleinst</span></div>` : ''}
+    ${(bewerk.vervang || []).map((v) => `<div class="bewerk__optie"><button class="knop knop--klein knop--rand" data-actie="hut-vervang" data-i="${v.i}">Vervang nacht ${v.i + 1}</button><span class="klein">${esc(v.naam)}, ${v.km.toLocaleString('nl-NL', { maximumFractionDigits: 1 })} km hiervandaan</span></div>`).join('')}
+  </div><p class="klein">De route wordt daarna opnieuw uitgerekend; je kunt het ongedaan maken.</p>`
+}
+
+export function hutHtml(h, { boek, nacht, bewerk = null }) {
   const b = h.bron || {}
   const rij = (k, v, bron) => `<dt>${k}</dt><dd>${v}${bron ? ` <span class="bron">${bronTekst(bron)}</span>` : ''}</dd>`
-  const club = h.club && !['anders'].includes(h.club) ? h.club : null
   return `<div class="klein">${h.bemand ? 'Bemande hut' : 'Onbemande hut / bivak'}${h.land ? ` · ${h.land}` : ''}</div>
   <dl class="feiten">
     ${rij('Hoogte', h.hoogte != null ? hmTekst(h.hoogte) : 'onbekend', b.hoogte)}
-    ${rij('Eigenaar', h.beheer ? `${esc(h.beheer)}${club ? ` (${club})` : ''}` : club || 'onbekend', b.beheer || b.club)}
+    ${rij('Eigenaar', eigenaarTekst(h), b.beheer || b.club)}
     ${rij('Slaapplaatsen', h.capaciteit ?? 'onbekend', b.capaciteit)}
     ${rij('Seizoen', h.seizoen ? esc(h.seizoen) : 'onbekend: controleer bij de hut', b.seizoen)}
     ${h.winterraum != null ? rij('Winterraum', h.winterraum === false ? 'nee' : h.winterraum === true ? 'ja' : `${h.winterraum} plaatsen`, 'osm') : ''}
@@ -220,7 +339,8 @@ export function hutHtml(h, { boek, nacht, inTocht }) {
   <div class="sectie-kop">Boeken</div>
   ${boekHtml(boek)}
   ${nachtExtraHtml(nacht)}
-  <div class="rij" style="margin-top:10px">${inTocht ? '<button class="knop knop--klein knop--rand" data-actie="hut-uit">Uit de tocht halen</button>' : '<button class="knop knop--klein knop--rand" data-actie="hut-in">Toevoegen aan tocht</button>'}<a class="knop knop--klein knop--ghost" target="_blank" rel="noopener" href="https://www.openstreetmap.org/${{ n: 'node', w: 'way', r: 'relation' }[h.id[0]] || 'node'}/${esc(h.id.slice(1))}">OSM</a></div>
+  ${bewerkHtml(bewerk)}
+  <div class="rij" style="margin-top:10px"><a class="knop knop--klein knop--ghost" target="_blank" rel="noopener" href="https://www.openstreetmap.org/${{ n: 'node', w: 'way', r: 'relation' }[h.id[0]] || 'node'}/${esc(h.id.slice(1))}">Bekijk in OpenStreetMap</a></div>
   <p class="bron">${esc(h.reden || '')} · id ${esc(h.id)} · OSM ${esc(h.datum?.osm || '?')}${h.datum?.wd ? ` · Wikidata ${esc(h.datum.wd)}` : ''}</p>`
 }
 
@@ -250,9 +370,10 @@ export function ferrataHtml(f, { route, eigen }) {
     <dt>Instap</dt><dd>${f.instap ? `${f.instap[2] ? hmTekst(f.instap[2]) : ''} <span class="klein">${f.instap[1].toFixed(5)}, ${f.instap[0].toFixed(5)}</span>` : '?'}</dd>
     <dt>Uitstap</dt><dd>${f.uitstap ? `${f.uitstap[2] ? hmTekst(f.uitstap[2]) : ''} <span class="klein">${f.uitstap[1].toFixed(5)}, ${f.uitstap[0].toFixed(5)}</span>` : '?'}</dd>
     ${f.ladders ? `<dt>Ladders</dt><dd>${f.ladders}</dd>` : ''}
+    ${f.eenrichting ? '<dt>Richting</dt><dd><span class="pil pil--warn">eenrichting</span> (deels) maar in één richting toegestaan volgens OSM, meestal alleen omhoog; de router houdt zich eraan</dd>' : ''}
   </dl>
-  <label class="veld"><span>Eigen graad (geldt op dit toestel, telt mee in routes en voorstellen)</span><select id="eigen-graad" data-sleutel="${esc(f.sleutel || '')}"><option value="">Graad uit OpenStreetMap</option>${[[0, 'A−'], [1, 'A'], [1.5, 'A/B'], [2, 'B'], [2.5, 'B/C'], [3, 'C'], [3.5, 'C/D'], [4, 'D'], [4.5, 'D/E'], [5, 'E'], [6, 'F']].map(([v, t]) => `<option value="${v}" ${eigen === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-  <p class="klein">Instap = laagste, uitstap = hoogste uiteinde (benadering). Graden uit OpenStreetMap kunnen ontbreken of verouderd zijn; controleer de staat van de ferrata vooraf.</p>
+  <label class="veld"><span>Eigen graad (geldt op dit toestel, telt mee in routes en voorstellen)</span><select id="eigen-graad" data-sleutel="${esc(f.sleutel || '')}"><option value="">Graad uit OpenStreetMap</option>${[[0, '0 (gezekerd)'], [1, 'A'], [1.5, 'A/B'], [2, 'B'], [2.5, 'B/C'], [3, 'C'], [3.5, 'C/D'], [4, 'D'], [4.5, 'D/E'], [5, 'E'], [6, 'F']].map(([v, t]) => `<option value="${v}" ${eigen === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+  <p class="klein">Instap = laagste, uitstap = hoogste uiteinde van de lijn in OpenStreetMap; de echte looprichting kan anders zijn (kijk ook naar eenrichting). Graden uit OpenStreetMap kunnen ontbreken of verouderd zijn; controleer de staat van de ferrata vooraf.</p>
   ${f.web ? `<p>${link(f.web, 'Website')}</p>` : ''}
   <p class="bron">OpenStreetMap${f.relatie ? ` · relatie ${esc(f.relatie)}` : ''}</p>`
 }
@@ -261,7 +382,7 @@ export function ferrataHtml(f, { route, eigen }) {
 export function boekingslijstHtml(rijen) {
   return `<p class="klein">Per nacht: boekingssysteem, links en wanneer je moet boeken. "Boeking open" komt alleen uit je eigen boekingslijst (<code>public/data/boeking.json</code>); het advies is een ervaringsregel, geen data.</p>
   <table class="tabel"><tr><th>Nacht</th><th>Hut</th><th>Systeem</th><th>Boeking open</th><th>Advies</th><th></th></tr>
-  ${rijen.map((r, i) => `<tr><td>${i + 1}${r.nacht ? `<div class="klein">${datumTekst(r.nacht)}</div>` : ''}</td><td><b>${esc(r.hut.naam)}</b><div class="klein">${esc(r.hut.club || '')}${r.hut.capaciteit ? ` · ${r.hut.capaciteit} pl.` : ''}</div></td><td class="klein">${esc(r.info.systeem)}</td><td class="klein">${esc(r.boekVanaf || 'onbekend')}</td><td class="klein">${esc(r.advies)}</td><td>${r.info.links[0] ? `<a class="knop knop--klein" href="${esc(r.info.links[0].url)}" target="_blank" rel="noopener">${esc(r.info.links[0].tekst)}</a>` : r.info.tel ? `<a href="tel:${esc(r.info.tel)}">${esc(r.info.tel)}</a>` : `<a href="${esc(r.info.zoek)}" target="_blank" rel="noopener">zoek</a>`}</td></tr>`).join('')}
+  ${rijen.map((r, i) => `<tr><td>${i + 1}${r.nacht ? `<div class="klein">${datumTekst(r.nacht)}</div>` : ''}</td><td><b>${esc(r.hut.naam)}</b><div class="klein">${esc(r.hut.club || '')}${r.hut.capaciteit ? ` · ${r.hut.capaciteit} pl.` : ''}</div></td><td class="klein">${esc(r.info.systeem)}</td><td class="klein">${esc(misschienDatum(r.boekVanaf) || 'onbekend')}</td><td class="klein">${esc(r.advies.replace(/\d{4}-\d{2}-\d{2}/, (d) => misschienDatum(d)))}</td><td>${r.info.links[0] ? `<a class="knop knop--klein" href="${esc(r.info.links[0].url)}" target="_blank" rel="noopener">${esc(r.info.links[0].tekst)}</a>` : r.info.tel ? `<a href="tel:${esc(r.info.tel)}">${esc(r.info.tel)}</a>` : `<a href="${esc(r.info.zoek)}" target="_blank" rel="noopener">zoek</a>`}</td></tr>`).join('')}
   </table>`
 }
 
@@ -300,9 +421,10 @@ export function vergelijkHtml(lijst) {
 }
 
 export function tochtenLijstHtml(lijst, gekozen) {
-  if (!lijst.length) return '<p class="leeg">Nog geen opgeslagen tochten.</p>'
-  return `${lijst.map((t) => `<div class="blok"><div class="rij rij--tussen"><label class="vink"><input type="checkbox" data-actie="kies-vergelijk" data-id="${esc(t.id)}" ${gekozen.has(t.id) ? 'checked' : ''}> <b>${esc(t.naam)}</b></label><span class="klein">${t.periode ? datumTekst(t.periode) : ''}</span></div><div class="klein">${t.huts} hutten</div><div class="rij" style="margin-top:6px"><button class="knop knop--klein" data-actie="open" data-id="${esc(t.id)}">Open</button><button class="knop knop--klein knop--ghost" data-actie="wis" data-id="${esc(t.id)}">Verwijderen</button></div></div>`).join('')}
-  <button class="knop knop--rand" data-actie="vergelijk" ${gekozen.size < 2 ? 'disabled' : ''}>Vergelijk ${gekozen.size || ''} tochten</button>`
+  if (!lijst.length) return `<div class="leeg-staat"><p class="klein">Nog geen opgeslagen tochten. Kies een voorstel en klik <b>Opslaan</b>: dan staat hij hier, ook zonder internet, en kun je tochten naast elkaar vergelijken.</p><button class="knop" data-tab="plan">Tochten zoeken</button></div>`
+  return `${lijst.map((t) => `<div class="blok"><div class="rij rij--tussen"><label class="vink"><input type="checkbox" data-actie="kies-vergelijk" data-id="${esc(t.id)}" ${gekozen.has(t.id) ? 'checked' : ''}> <b>${esc(t.naam)}</b></label><span class="klein">${t.periode ? datumTekst(t.periode) : ''}</span></div><div class="klein">${t.huts + 1} dagen · ${t.huts} hutten${t.vorm ? ` · ${t.vorm === 'lineair' ? 'lineair' : 'lus'}` : ''}</div><div class="rij" style="margin-top:6px"><button class="knop knop--klein" data-actie="open" data-id="${esc(t.id)}">Open</button><button class="knop knop--klein knop--ghost" data-actie="wis" data-id="${esc(t.id)}">Verwijderen</button></div></div>`).join('')}
+  <button class="knop knop--rand" data-actie="vergelijk" ${gekozen.size < 2 ? 'disabled' : ''}>Vergelijk ${gekozen.size || ''} tochten</button>
+  ${lijst.length > 1 && gekozen.size < 2 ? '<p class="klein">Vink 2 of 3 tochten aan om ze te vergelijken.</p>' : ''}`
 }
 
 export function lagenHtml(lagen, basis) {
@@ -314,11 +436,24 @@ export function lagenHtml(lagen, basis) {
   <p class="klein" style="margin-top:6px">Paden en ferrata-lijnen laden per gebied bij inzoomen.</p>`
 }
 
+/** Vaste, kleine legenda linksonder op de kaart: hutkleuren altijd, routekleuren als er een tocht of voorstellen staan. */
+export function legendaHtml({ hutten = true, ferrata = true, tocht = false, voorstellen = 0 }) {
+  const stip = (k, t) => `<span><i class="stip" style="background:${k}"></i>${t}</span>`
+  const regels = []
+  if (hutten) regels.push(`${stip(HUT_KLEUR.club, 'clubhut')}${stip(HUT_KLEUR.prive, 'particulier')}${stip(HUT_KLEUR.onbemand, 'onbemand')}`)
+  if (ferrata) regels.push(`<span><i class="drie" style="--k:${ferrataKleur(1)}"></i><i class="drie" style="--k:${ferrataKleur(3)}"></i><i class="drie" style="--k:${ferrataKleur(5)}"></i>via ferrata, A → F (zie Lagen)</span>`)
+  if (tocht) regels.push(`<span><i class="streep" style="background:#c2582a"></i>route</span><span><i class="streep" style="background:${ferrataKleur(3)}"></i>ferrata (kleur = graad)</span>`)
+  if (voorstellen) regels.push(`<span>${VOORSTEL_KLEUR.slice(0, voorstellen).map((k, i) => `<b class="voorstel__nr voorstel__nr--klein" style="background:${k}">${i + 1}</b>`).join('')} voorstellen</span>`)
+  return regels.map((r) => `<div>${r}</div>`).join('')
+}
+
 export function meerHtml({ meta, sync, syncStatus, tochtenAantal, versie }) {
   return `<div class="sectie-kop">Samen bekijken</div>
   ${sync.u && sync.r ? `<p class="klein">Gekoppeld (${esc(syncStatus || 'ok')}).</p><div class="rij"><button class="knop knop--klein" data-actie="sync-deel">Deel koppel-link</button><button class="knop knop--klein knop--ghost" data-actie="sync-los">Ontkoppelen</button></div>` : `<label class="veld"><span>Adres van je sync-worker</span><input id="sync-url" placeholder="https://…workers.dev" value="${esc(sync.u)}"></label><button class="knop knop--klein" data-actie="sync-start">Groep starten</button>`}
   <div class="sectie-kop">Back-up</div>
   <div class="rij"><button class="knop knop--klein knop--rand" data-actie="export">Back-up delen</button><button class="knop knop--klein knop--rand" data-actie="import">Back-up inlezen</button><span class="klein">${tochtenAantal} tochten</span></div>
+  <div class="sectie-kop">Sneltoetsen</div>
+  <dl class="feiten klein"><dt>← →</dt><dd>vorige / volgende dag, nacht of voorstel</dd><dt>1–9</dt><dd>naar die dag</dd><dt>Esc</dt><dd>details of venster sluiten</dd></dl>
   <div class="sectie-kop">App</div>
   <div class="rij"><button class="knop knop--klein knop--rand" data-actie="nu-bijwerken">Nu bijwerken</button><span class="klein">versie ${versie}</span></div>
   <div class="sectie-kop">Data en bronnen</div>

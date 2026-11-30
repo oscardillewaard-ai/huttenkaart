@@ -11,11 +11,11 @@
 //     dezelfde hutten). Lineair: eindigen bij een ander toegangspunt (terugweg rekent de app apart uit).
 import { dijkstra, kostenVoor, padNaar } from './graaf.js'
 import { ferrataTrajecten } from './ontdek.js'
-import { padStats } from './etappe.js'
+import { padLijn, padStats, routeVia } from './etappe.js'
 import { tijdTekst } from './tijd.js'
 import { ferrataLabel } from './graad.js'
 import { openInPeriode } from './seizoen.js'
-import { afstand } from './geo.js'
+import { afstand, vereenvoudig } from './geo.js'
 
 export const STANDAARD_OPTIES = Object.freeze({
   dagen: 5,
@@ -84,11 +84,23 @@ export function genereer(g, invoer, opts, p) {
   if (invoer.startVast) starts = [{ ...invoer.startVast, score: 0, redenen: ['door jou gekozen'] }]
   else {
     const kand = []
+    // Wat is er in de buurt te beleven? Hutten binnen 6 km en (bij ferrata/combi) ferrata's binnen 8 km hemelsbreed.
+    const ferrataPunten = p.modus === 'wandel' ? [] : ferrataTrajecten(g, p).filter((gr) => gr.rang != null && gr.rang >= 1 && gr.lengte >= FERRATA_MIN_M).map((gr) => g.lonlat(gr.ingangen[0]))
+    const kern = o.centrum && o.straalKm ? o.centrum : null
     for (const t of toegang) {
       const u = naarHutMulti.dist[t.n]
       if (!Number.isFinite(u) || u < 0.5) continue
       const { s, redenen } = toegangScore(t, u, p)
-      kand.push({ ...t, uurNaarHut: u, score: s, redenen })
+      const hutten = kandidaten.filter((h) => afstand([h.lon, h.lat], [t.lon, t.lat]) < 6000).length
+      const ferr = ferrataPunten.filter((q) => afstand(q, [t.lon, t.lat]) < 8000).length
+      let extra = Math.min(6, hutten) * 0.35 + Math.min(5, ferr) * 0.45
+      if (hutten) redenen.push(`${hutten} hutten binnen 6 km`)
+      if (ferr) redenen.push(`${ferr} ferrata's binnen 8 km`)
+      if (kern) {
+        const d = afstand(kern, [t.lon, t.lat]) / 1000
+        if (d > o.straalKm * 0.5) extra -= ((d - o.straalKm * 0.5) / (o.straalKm * 0.5)) * 2 // buiten de kern van de regio
+      }
+      kand.push({ ...t, uurNaarHut: u, score: s + extra, redenen })
     }
     kand.sort((a, b) => b.score - a.score)
     starts = []
@@ -195,7 +207,8 @@ export function genereer(g, invoer, opts, p) {
   }
 
   // 4. Beoordelen en kiezen
-  const beoordeeld = reeksen.map((r) => beoordeel(g, r, o, p)).filter(Boolean)
+  const afgewezen = {}
+  const beoordeeld = reeksen.map((r) => beoordeel(g, r, o, p, afgewezen)).filter(Boolean)
   beoordeeld.sort((x, y) => y.score - x.score)
   const gekozen = []
   for (const b of beoordeeld) {
@@ -204,12 +217,25 @@ export function genereer(g, invoer, opts, p) {
     if (gekozen.length >= o.aantal) break
   }
   return {
-    tochten: gekozen.map((b, i) => ({ id: `gen${i}`, ...opmaken(g, b, o, p) })),
+    tochten: gekozen.map((b, i) => ({ id: `gen${i}`, ...opmaken(g, gelijkAanPlan(g, b, p), o, p) })),
     starts: starts.map(({ n: _n, ...s }) => s),
     onderzocht: reeksen.length,
     afgekapt: blaadjes > MAX_BLAADJES,
-    opmerking: gekozen.length ? null : reeksen.length ? 'Wel reeksen gevonden, maar geen enkele past bij het tochttype (bijv. te weinig of te veel ferrata).' : 'Geen tocht gevonden die binnen je uren, hoogtemeters en graden past. Probeer meer uren per dag, een dag minder, of een hogere graad.',
+    afgewezen,
+    opmerking: gekozen.length ? null : reeksen.length ? `Wel ${reeksen.length} reeksen gevonden, maar geen enkele past: ${Object.entries(afgewezen).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} (${v}×)`).join(', ')}.` : 'Geen tocht gevonden die binnen je uren, hoogtemeters en graden past. Probeer meer uren per dag, een dag minder, of een hogere graad.',
   }
+}
+
+/** Etappes herberekenen zoals het opgeslagen plan dat doet (met via-punten op ferrata-instap en -uitstap). */
+function gelijkAanPlan(g, b, p) {
+  const knopen = [b.start.n, ...b.huts.map((h) => h.n), b.eind ? b.eind.n : b.start.n]
+  const gd = [b.start.gd || 0, ...b.huts.map((h) => h.gd || 0), (b.eind || b.start).gd || 0]
+  const etappes = b.etappes.map((e, i) => {
+    const vias = e.soort === 'ferrata' ? ferrataViaPunten(g, e.codes) : []
+    const r = zoalsPlan(g, p, knopen[i], knopen[i + 1], vias, gd[i] + gd[i + 1])
+    return r ? { ...e, codes: r.codes, s: r.s, vias } : { ...e, vias }
+  })
+  return { ...b, etappes }
 }
 
 const jaccard = (a, b) => {
@@ -219,14 +245,16 @@ const jaccard = (a, b) => {
 }
 
 /** Voldoet de reeks aan het tochttype, en hoe goed is hij? */
-function beoordeel(g, r, o, p) {
+function beoordeel(g, r, o, p, afgewezen = {}) {
+  const nee = (reden) => { afgewezen[reden] = (afgewezen[reden] || 0) + 1; return null }
   const st = r.etappes.map((e) => e.s)
   const metFerrata = st.map((s) => s.ferrata && s.ferrataM >= FERRATA_MIN_M)
   const aantalF = metFerrata.filter(Boolean).length
   const type = p.modus
-  if (type === 'wandel' && aantalF > 0) return null
-  if (type === 'ferrata' && aantalF < Math.ceil(st.length / 2)) return null
-  if (type === 'combi' && (aantalF < 1 || aantalF === st.length)) return null
+  if (type === 'wandel' && aantalF > 0) return nee('ferrata in een wandeltocht')
+  if (type === 'ferrata' && aantalF < Math.ceil(st.length / 2)) return nee('te weinig ferrata-dagen')
+  if (type === 'combi' && aantalF < 1) return nee('geen ferrata-dag')
+  if (type === 'combi' && aantalF === st.length) return nee('alleen ferrata-dagen')
 
   const gezien = new Set()
   let dubbel = 0
@@ -240,7 +268,7 @@ function beoordeel(g, r, o, p) {
     for (const c of e.codes) gezien.add(c >> 1)
   }
   const overlap = totaalM ? dubbel / totaalM : 0
-  if (overlap > 0.4) return null
+  if (overlap > 0.4) return nee('te veel dubbel gelopen')
   // Dezelfde ferrata op twee dagen (heen en terug, of twee keer dezelfde wand) is geen leuke tocht.
   if (g.E.fr) {
     const perF = new Map()
@@ -255,7 +283,7 @@ function beoordeel(g, r, o, p) {
     })
     for (const x of perF.values()) {
       const dagen = [...x.values()].filter((m) => m >= 150)
-      if (dagen.length > 1) return null
+      if (dagen.length > 1) return nee('dezelfde ferrata op twee dagen')
     }
   }
 
@@ -299,7 +327,7 @@ function opmaken(g, b, o, p) {
   redenen.push({ goed: true, tekst: `Start bij ${b.start.naam || soortNaam(b.start)} (${(b.start.redenen || []).join(', ')}).` })
   redenen.push({ goed: true, tekst: `Dagen van ${tijdTekst(Math.min(...lang))} tot ${tijdTekst(Math.max(...lang))}, binnen je maximum van ${tijdTekst(o.maxUurPerDag)}; zwaarste dag ${b.zwaarste} m stijgen (max. ${o.maxHmPerDag}).` })
   if (b.aantalF) {
-    const namen = [...new Set(st.flatMap((s) => s.ferrataLijst.map((f) => f.naam)).filter((n) => n && !/naamloos/.test(n)))].slice(0, 3)
+    const namen = [...new Set(st.flatMap((s) => s.ferrataLijst.filter((f) => f.m >= FERRATA_MIN_M).map((f) => f.naam || o.ferrataNaam?.(f.fr))).filter((n) => n && !/naamloos/.test(n)))].slice(0, 3)
     redenen.push({ goed: true, tekst: `${b.aantalF} van ${st.length} dagen met via ferrata${namen.length ? ` (${namen.join(', ')})` : ''}, zwaarste graad ${ferrataLabel(totaal.maxFerrata)}${p.maxFerrata != null ? `, je limiet is ${ferrataLabel(p.maxFerrata)}` : ''}.` })
   } else if (p.modus === 'wandel') redenen.push({ goed: true, tekst: 'Alleen wandelpaden, geen ferrata.' })
   if (b.aantalF && b.aantalF < st.length) redenen.push({ goed: true, tekst: `${st.length - b.aantalF} dag${st.length - b.aantalF > 1 ? 'en' : ''} gewoon wandelen om bij te komen.` })
@@ -320,26 +348,50 @@ function opmaken(g, b, o, p) {
       start: kortPunt(b.start),
       huts: b.huts.map((h) => h.id),
       eind: o.vorm === 'lus' ? kortPunt(b.start) : kortPunt(b.eind),
-      vias: b.etappes.map((e) => (e.soort === 'ferrata' ? [ferrataViaPunt(g, e.codes)].filter(Boolean) : [])),
+      vias: b.etappes.map((e) => e.vias || []),
     },
     vorm: o.vorm,
     hutNamen: b.huts.map((h) => h.naam),
-    etappes: b.etappes.map((e, i) => ({ soort: e.soort || 'normaal', van: i === 0 ? b.start.naam || soortNaam(b.start) : b.huts[i - 1].naam, naar: i < b.huts.length ? b.huts[i].naam : b.eind?.naam || soortNaam(b.eind || {}), stats: e.s })),
+    // Lijn per etappe (vereenvoudigd tot ~25 m) om de voorstellen naast elkaar op de kaart te tekenen
+    etappes: b.etappes.map((e, i) => ({ soort: e.soort || 'normaal', van: i === 0 ? b.start.naam || soortNaam(b.start) : b.huts[i - 1].naam, naar: i < b.huts.length ? b.huts[i].naam : b.eind?.naam || soortNaam(b.eind || {}), stats: e.s, lijn: e.codes?.length ? vereenvoudig(padLijn(g, e.codes), 25).map((q) => [+q[0].toFixed(5), +q[1].toFixed(5)]) : [] })),
+    hutPunten: b.huts.map((h) => [h.lon, h.lat]),
     totaal,
     score: Math.round(b.score),
     redenen,
   }
 }
 
-/** Een punt midden op de langste ferrata van een etappe: zo blijft de route over die ferrata lopen als het plan opnieuw wordt uitgerekend. */
-function ferrataViaPunt(g, codes) {
+/**
+ * Via-punten voor een ferrata-etappe: midden op de eerste en de laatste boog van het langste aaneengesloten
+ * ferrata-stuk (graad > 0+). Zo loopt de route bij het opnieuw uitrekenen van het plan over de hele ferrata
+ * (instap tot uitstap) en niet maar over één boog ervan.
+ */
+export function ferrataViaPunten(g, codes) {
   let beste = null
-  for (const c of codes) {
-    const e = c >> 1
-    if (g.E.f[e] && (beste == null || g.E.l[e] > g.E.l[beste >> 1])) beste = c
+  let huidig = null
+  for (let i = 0; i < codes.length; i++) {
+    const e = codes[i] >> 1
+    if (g.E.f[e] > 2) {
+      if (!huidig) huidig = { van: i, tot: i, m: 0 }
+      huidig.tot = i
+      huidig.m += g.E.l[e]
+      if (!beste || huidig.m > beste.m) beste = { ...huidig }
+    } else huidig = null
   }
-  if (beste == null) return null
-  const pts = g.punten(beste)
-  const m = pts[Math.floor(pts.length / 2)]
-  return [+m[0].toFixed(5), +m[1].toFixed(5)]
+  if (!beste) return []
+  const midden = (c) => { const pts = g.punten(c); const m = pts[Math.floor(pts.length / 2)]; return [+m[0].toFixed(5), +m[1].toFixed(5)] }
+  const uit = [midden(codes[beste.van])]
+  if (beste.tot !== beste.van) uit.push(midden(codes[beste.tot]))
+  return uit
 }
+
+/**
+ * Een etappe precies zo uitrekenen als het opgeslagen plan straks doet (routeVia met dezelfde via-punten), zodat
+ * het voorstel en de tocht dezelfde cijfers tonen.
+ */
+function zoalsPlan(g, p, vanN, naarN, vias, extraM) {
+  const viaBogen = vias.map(([lon, lat]) => g.dichtstbijzijnde(lon, lat, { straalM: 350 })).filter(Boolean).map((v) => ({ e: v.e }))
+  const r = routeVia(g, p, vanN, naarN, viaBogen)
+  return r ? { codes: r.codes, s: padStats(g, r.codes, p, { extraM }) } : null
+}
+export { zoalsPlan }

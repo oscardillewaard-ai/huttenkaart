@@ -48,7 +48,7 @@ export function ferrataIngangen(g, codes) {
   let huidig = null
   for (const c of codes) {
     const e = c >> 1
-    const f = g.E.f[e]
+    const f = g.E.f[e] <= 2 ? 0 : g.E.f[e] // gezekerd pad (graad 0 / 0+) is geen ferrata
     if (f) {
       const pts = g.punten(c)
       const fid = g.E.fr ? g.E.fr[e] - 1 : -1
@@ -119,6 +119,15 @@ export function berekenTocht(g, data, plan, profiel = STANDAARD_PROFIEL, extra =
           wandelAlternatief: etappe.alt?.soort === 'ferrata' ? { uren: etappe.alt.verschil.uren, op: etappe.alt.verschil.op } : null,
         }
       })
+      // Graad-advies: wordt de etappe met één stap zwaarder veel korter? Dan zeggen we dat (bijv. T4-limiet terwijl de
+      // klassieke route over een T5-scharte loopt en de T4-route een omweg door het dal is).
+      for (const [tekst, ruimer] of [[`T${profiel.maxSac + 1}`, profiel.maxSac < 6 ? { ...profiel, maxSac: profiel.maxSac + 1 } : null], ['ferrata A', profiel.modus === 'wandel' ? { ...profiel, modus: 'combi', maxFerrata: 1 } : null]]) {
+        if (!ruimer || etappe.advies) continue
+        const r2 = routeVia(g, ruimer, a.n, b.n, [])
+        if (!r2) continue
+        const s2 = padStats(g, r2.codes, ruimer, { extraM })
+        if ((s2.uren < stats.uren * 0.75 && stats.uren - s2.uren > 1) || (s2.afstand < stats.afstand * 0.6 && stats.uren - s2.uren > 0.5)) etappe.advies = { tekst, uren: s2.uren, afstand: s2.afstand, op: s2.op, nu: stats.uren }
+      }
       etappe.lunch = lunchstops(g, r.codes, lunchKand, profiel, { uitsluiten: [a.id, b.id].filter(Boolean) })
       const lift = liftOptie(g, a.n, b.n, profiel, stats, { extraM })
       if (lift) etappe.lift = { ...lift, codes: undefined, lijn: padLijn(g, lift.codes).map((q) => [q[0], q[1]]) }
