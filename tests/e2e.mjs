@@ -249,6 +249,21 @@ await p.waitForSelector('#plan-form')
 await p.click('[data-tab="tochten"]')
 assert.ok(await p.locator('#links-inhoud [data-tab="plan"]').isVisible())
 stap('lege staten van Tocht en Mijn tochten wijzen naar Tochten zoeken')
+// Gebieden kiezen: per land filteren, cijfers per gebied, klikken op de kaart
+await p.click('[data-tab="plan"]')
+await p.selectOption('#plan-form [name=land]', 'AT')
+const opties = await p.locator('#plan-form [name=regio] option').allInnerTexts()
+assert.ok(opties.length >= 5 && opties.every((t) => !/Rosengarten|Brenta|Mont Blanc/.test(t)), `regio's na filter Oostenrijk: ${opties.join(', ')}`)
+await p.waitForSelector('.regio-info')
+const punt = await p.evaluate(() => { const m = window.__huttenkaart.kaart.map; const q = m.latLngToContainerPoint([47.48, 13.64]); const r = document.querySelector('#kaart').getBoundingClientRect(); return [r.left + q.x, r.top + q.y + 25] })
+await p.mouse.click(punt[0], punt[1])
+await p.waitForFunction(() => window.__huttenkaart.S.apparaat.opties.regio === 'dachstein')
+const info = await p.locator('.regio-info').innerText()
+assert.match(info, /\d+ bemande hutten[\s\S]*\d+ via ferrata/)
+await p.check('#plan-form [name=regioKleur][value=toppen]', { force: true })
+await p.waitForFunction(() => /\d+ toppen/.test(document.querySelector('.regio-info')?.innerText || ''), null, { timeout: 60_000 })
+stap(`gebied kiezen: filter Oostenrijk (${opties.length} regio's), klik op de Dachstein op de kaart → ${info.split('\n')[0]}; kleuren op toppen`)
+await p.selectOption('#plan-form [name=land]', '')
 const SCENARIO = [
   { id: 'rosengarten', naam: 'Rosengarten', regio: 'rosengarten', dagen: 5, modus: 'combi', maxFerrata: '3', vorm: 'lus', werkwijze: true },
   { id: 'rosengarten-lineair', naam: 'Rosengarten lineair', regio: 'rosengarten', dagen: 4, modus: 'combi', maxFerrata: '3', vorm: 'lineair' },

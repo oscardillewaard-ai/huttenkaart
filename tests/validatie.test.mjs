@@ -9,6 +9,7 @@ import { boogToegestaan, kostenVoor, richtingToegestaan, STANDAARD_PROFIEL } fro
 import { genereer } from '../public/js/generator.js'
 import { routeVia } from '../public/js/etappe.js'
 import { schoonProfiel } from '../public/js/validate.js'
+import { inRing, regioCijfers, regioToppen, regioVlakken } from '../public/js/regios.js'
 import { berekenTocht } from '../public/js/tochtmodel.js'
 import { opLijnstuk, Raster } from '../public/js/geo.js'
 import { omhoogOmlaag } from '../tools/alpen/dem.mjs'
@@ -180,4 +181,30 @@ test('ferrata-keuze, asfalt mijden en toppen als omweg (Rosengarten)', async () 
   const omweg = b2.etappes[dag].stats.uren - b.etappes[dag].stats.uren
   assert.ok(omweg > 0.05 && omweg <= top.rondUren + 0.25, `omweg ${omweg.toFixed(2)} u, geschat ${top.rondUren.toFixed(2)} u`)
   assert.ok(b2.etappes[dag].stats.hoogste >= (top.hoogte ?? 0) - 100, `komt niet op de top: ${b2.etappes[dag].stats.hoogste} < ${top.hoogte} (${top.naam})`)
+})
+
+test('gebiedscijfers: hutten, ferrata\'s per graad en toppen binnen de regiocirkel', async () => {
+  const d = await alpen()
+  const regios = JSON.parse(readFileSync(join(import.meta.dirname, '../public/data/regios.json'), 'utf8'))
+  const ros = regios.find((r) => r.id === 'rosengarten')
+  const c = regioCijfers(ros, { hutten: d.hutten, ferratas: d.ferratas })
+  assert.ok(c.hutten >= 20 && c.ferratas >= 5, JSON.stringify(c))
+  assert.equal(c.graad.ab + c.graad.c + c.graad.d + c.graad.onbekend, c.ferratas)
+  assert.ok(c.ferrataDichtheid > 0)
+  const G = await gebied(ros.lon, ros.lat, ros.km)
+  const t = regioToppen(ros, G.toppen)
+  assert.ok(t.toppen >= 20 && t.boven3000 <= t.toppen, JSON.stringify(t))
+  // Rosengarten (Dolomieten) heeft een hogere ferrata-dichtheid dan het Stubai (gletsjers, wandelgebied)
+  const stubai = regioCijfers(regios.find((r) => r.id === 'stubai'), { hutten: d.hutten, ferratas: d.ferratas })
+  if (!d.index.bootstrap) assert.ok(c.ferrataDichtheid > stubai.ferrataDichtheid, `${c.ferrataDichtheid} ≤ ${stubai.ferrataDichtheid}`)
+})
+
+test('gebieden als puzzelstukken: elk midden in zijn eigen vlak, buren nooit dezelfde kleur', async () => {
+  const d = await alpen()
+  const regios = JSON.parse(readFileSync(join(import.meta.dirname, '../public/data/regios.json'), 'utf8'))
+  const v = regioVlakken(regios, d.index.grens)
+  assert.equal(v.length, regios.length)
+  for (const r of regios) for (const w of v) assert.equal(inRing([r.lon, r.lat], w.ring), w.id === r.id, `${r.id} in vlak ${w.id}`)
+  for (const w of v) for (const b of w.buren) assert.notEqual(v.find((x) => x.id === b).kleur, w.kleur, `${w.id} en ${b}`)
+  assert.ok(v.every((w) => w.buren.length >= 1))
 })

@@ -54,8 +54,9 @@ export function maakKaart(el, cb) {
   map.attributionControl.setPrefix(false)
   const canvas = L.canvas({ padding: 0.3, tolerance: 6 })
   const groep = {}
-  for (const k of ['gletsjers', 'paden', 'netwerk', 'ferrata', 'liften', 'toppen', 'parkeren', 'ov', 'eten', 'hutten', 'voorstellen', 'tochtAlt', 'tocht', 'tochtPunten', 'markering']) groep[k] = L.layerGroup().addTo(map)
-  let focus = false // tocht of voorstellen in beeld: overige hutten gedimd, zodat de route opvalt
+  for (const k of ['regios', 'gletsjers', 'paden', 'netwerk', 'ferrata', 'liften', 'toppen', 'parkeren', 'ov', 'eten', 'hutten', 'voorstellen', 'tochtAlt', 'tocht', 'tochtPunten', 'markering']) groep[k] = L.layerGroup().addTo(map)
+  let focus = false
+  let regioModus = false // gebieden kiezen: hutten pas vanaf zoom 9, anders verdrinken de gebieden erin // tocht of voorstellen in beeld: overige hutten gedimd, zodat de route opvalt
   let lagen = {}
   let basisLaag = null
   let wmtLaag = null
@@ -72,7 +73,7 @@ export function maakKaart(el, cb) {
   // ---- Globale lagen (één keer) ----
   function tekenHutten() {
     groep.hutten.clearLayers()
-    if (!lagen.hutten || !data || map.getZoom() < ZOOM.hutten) return
+    if (!lagen.hutten || !data || map.getZoom() < (regioModus ? 9 : ZOOM.hutten)) return
     const b = map.getBounds().pad(0.2)
     for (const h of data.hutten) {
       if (!b.contains([h.lat, h.lon])) continue
@@ -83,7 +84,7 @@ export function maakKaart(el, cb) {
     }
   }
   function tekenFerrataPunten() {
-    if (!data || map.getZoom() >= ZOOM.ferrataLijnen || map.getZoom() < ZOOM.ferrataPunten) return
+    if (!data || map.getZoom() >= ZOOM.ferrataLijnen || map.getZoom() < (regioModus ? 9 : ZOOM.ferrataPunten)) return
     const b = map.getBounds().pad(0.2)
     for (const f of data.ferratas) {
       if (!f.instap || !b.contains([f.instap[1], f.instap[0]])) continue
@@ -212,6 +213,33 @@ export function maakKaart(el, cb) {
     })
   }
 
+  // ---- Gebieden om uit te kiezen (vóór het zoeken), als puzzelstukken over de kaart ----
+  // lijst: [{id, naam, lon, lat, km, ring, vulkleur, waarde (0–1), info (html), gedimd}]
+  let regioArgs = null
+  map.on('zoomend', () => { if (regioArgs) tekenRegios(...regioArgs) })
+  function tekenRegios(lijst, opties = {}) {
+    const { actief = null } = opties
+    regioArgs = lijst?.length ? [lijst, opties] : null
+    // Ingezoomd (vanaf zoom 10) lichter, zodat de kaart onder het gebied leesbaar blijft
+    const f = map.getZoom() >= 10 ? 0.35 : map.getZoom() >= 9 ? 0.65 : 1
+    groep.regios.clearLayers()
+    if (regioModus !== !!lijst?.length) { regioModus = !!lijst?.length; alles() }
+    if (!lijst?.length) return
+    for (const r of lijst) {
+      const op = r.id === actief
+      const vorm = r.ring?.length ? L.polygon(r.ring.map(([lon, lat]) => [lat, lon]), {}) : L.circle([r.lat, r.lon], { radius: r.km * 1000 })
+      vorm.setStyle({ color: '#fff', weight: op ? 3.5 : 2, opacity: r.gedimd ? 0.5 : 0.95, fillColor: r.vulkleur, fillOpacity: (r.gedimd ? 0.08 : op ? 0.6 : r.vulOpacity ?? 0.45) * f })
+      vorm.bindTooltip(r.info || esc(r.naam), { sticky: true, direction: 'top', className: 'regio-tip' })
+      vorm.on('click', (ev) => { L.DomEvent.stopPropagation(ev); cb.onRegio?.(r.id) })
+      vorm.on('mouseover', () => { if (!op && !r.gedimd) vorm.setStyle({ fillOpacity: 0.62 * f }) })
+      vorm.on('mouseout', () => { if (!op && !r.gedimd) vorm.setStyle({ fillOpacity: (r.vulOpacity ?? 0.45) * f }) })
+      vorm.addTo(groep.regios)
+      // Het echte zoekgebied (cirkel rond het midden) bij het gekozen gebied
+      if (op) L.circle([r.lat, r.lon], { radius: r.km * 1000, color: '#1f2420', weight: 2, dashArray: '6 5', fill: false, interactive: false }).addTo(groep.regios)
+      if (!r.gedimd) L.marker([r.lat, r.lon], { interactive: false, icon: L.divIcon({ className: '', html: `<div class="regio-label${op ? ' regio-label--actief' : ''}">${esc(r.naam)}</div>`, iconSize: [150, 20], iconAnchor: [75, 10] }) }).addTo(groep.regios)
+    }
+  }
+
   // ---- Voorstellen (meerdere tochten tegelijk, elk een eigen kleur en nummer) ----
   function tekenVoorstellen(lijst, { actief = null, licht = null } = {}) {
     groep.voorstellen.clearLayers()
@@ -271,6 +299,7 @@ export function maakKaart(el, cb) {
     },
     tekenTocht,
     tekenVoorstellen,
+    tekenRegios,
     omvang,
     zetFocus(aan) { if (focus !== !!aan) { focus = !!aan; alles() } },
     markeer,

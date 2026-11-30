@@ -17,6 +17,8 @@ import { gidsHtml } from './gids.js'
 import { ferrataTijd } from './reis.js'
 import { tijdTekst } from './tijd.js'
 import * as Sch from './schermen.js'
+import { regioCijfers, regioToppen, regioVlakken } from './regios.js'
+import { bboxRond } from './data.js'
 
 const $ = (s) => document.querySelector(s)
 const nu = () => Date.now()
@@ -41,6 +43,11 @@ let voorstelLicht = null // voorstel of dag onder de muis
 let dagLicht = null
 let formOpen = true // formulier tonen in plaats van de voorstellen
 let gekozenStart = null
+let landFilter = ''
+let regioKleur = 'gebied'
+let vlakken = new Map() // id → {ring, kleur, buren}: gebieden als puzzelstukken
+const regioStat = new Map() // id → cijfers (hutten, ferrata's)
+const regioTop = new Map() // id → toppen (lazy, uit de punttegels)
 let huidig = null // {id, naam, plan, profiel, periode, vorm, opgeslagen}
 let berekend = null
 let actief = null
@@ -89,7 +96,10 @@ function renderLinks() {
     const crit = Sch.criteriaHtml({ opties: S.apparaat.opties, profiel: S.apparaat.profiel, regioNaam: regioNaam(), start: gekozenStart })
     if (bezig) el.innerHTML = crit + Sch.zoekenHtml(gekozenStart ? gekozenStart.naam : regioNaam())
     else if (voorstellen && !formOpen) el.innerHTML = crit + Sch.voorstellenHtml(voorstellen, { actief: voorstelActief, maxUur: S.apparaat.opties.maxUurPerDag })
-    else el.innerHTML = Sch.planFormulier({ opties: S.apparaat.opties, profiel: S.apparaat.profiel, regios, start: gekozenStart, bezig, aantalVoorstellen: heeftVoorstellen() ? voorstellen.tochten.length : 0 })
+    else {
+      el.innerHTML = Sch.planFormulier({ opties: S.apparaat.opties, profiel: S.apparaat.profiel, regios, start: gekozenStart, bezig, aantalVoorstellen: heeftVoorstellen() ? voorstellen.tochten.length : 0, land: landFilter, cijfers: regioStat.get(S.apparaat.opties.regio), toppen: regioTop.get(S.apparaat.opties.regio), regioKleur })
+      laadToppen([S.apparaat.opties.regio])
+    }
   } else if (tab === 'tocht') {
     el.innerHTML = Sch.tochtHtml({ naam: huidig?.naam, berekend, plan: huidig?.plan, opgeslagen: huidig?.opgeslagen, periode: huidig?.periode, actief, vorm: huidig?.vorm, terug, aantalVoorstellen: heeftVoorstellen() && huidig?.uitVoorstel != null ? voorstellen.tochten.length : 0, aantalOpgeslagen: aantalOpgeslagen() })
   } else {
@@ -104,6 +114,61 @@ function renderLinks() {
   syncKaart()
 }
 
+// ---------------- Gebieden kiezen op de kaart ----------------
+// Puzzelkleuren (buren nooit gelijk) en, voor de cijfers, koele kleuren die afsteken tegen het bruine reliëf
+const PUZZEL = ['#e4572e', '#f3a712', '#2e86ab', '#5aa469', '#a05195', '#f2d43d']
+const REGIO_KLEUR = { ferrata: '#5b2a86', hutten: '#1f5fa8', toppen: '#0f6b6b' }
+function regioLijst() {
+  const zicht = regios.filter((r) => !landFilter || r.land === landFilter)
+  const waarde = (r) => (regioKleur === 'hutten' ? regioStat.get(r.id)?.huttenDichtheid : regioKleur === 'toppen' ? regioTop.get(r.id)?.toppenDichtheid : regioStat.get(r.id)?.ferrataDichtheid) ?? null
+  const max = Math.max(1e-9, ...zicht.map(waarde).filter((x) => x != null))
+  return regios.map((r) => {
+    const v = vlakken.get(r.id)
+    const w = waarde(r) == null ? 0 : waarde(r) / max
+    const puzzel = regioKleur === 'gebied'
+    return { ...r, ring: v?.ring, vulkleur: puzzel ? PUZZEL[(v?.kleur ?? 0) % PUZZEL.length] : REGIO_KLEUR[regioKleur], vulOpacity: puzzel ? 0.45 : 0.12 + 0.6 * w, gedimd: !!landFilter && r.land !== landFilter, info: Sch.regioTipHtml(r, regioStat.get(r.id), regioTop.get(r.id)) }
+  })
+}
+/** Toppen per gebied staan in de punttegels: pas laden als ze nodig zijn (gekozen gebied, of kleuren op toppen). */
+let toppenBezig = false
+async function laadToppen(ids) {
+  const todo = ids.filter((id) => id && !regioTop.has(id))
+  if (!todo.length || toppenBezig || !D) return
+  toppenBezig = true
+  try {
+    for (const id of todo) {
+      const r = regios.find((x) => x.id === id)
+      if (!r) continue
+      const pt = await D.puntenIn(bboxRond(r.lon, r.lat, r.km))
+      regioTop.set(id, regioToppen(r, pt.toppen))
+    }
+  } catch (e) { console.warn('toppen', e) }
+  toppenBezig = false
+  // Alleen het infokaartje en de kaart bijwerken: het formulier opnieuw tekenen zou een klik of invoer onderbreken
+  const info = $('#plan-form .regio-info')
+  const r = regios.find((x) => x.id === S.apparaat.opties.regio)
+  if (info && r) info.outerHTML = Sch.regioKaartHtml(r, regioStat.get(r.id), regioTop.get(r.id))
+  syncKaart()
+}
+/** Ingevulde (nog niet verstuurde) waarden bewaren voordat het formulier opnieuw getekend wordt. */
+function bewaarFormulier() {
+  if (!$('#plan-form')) return
+  const { o, p } = leesFormulier()
+  S.apparaat.opties = o
+  S.apparaat.profiel = p
+}
+function kiesRegio(id) {
+  const r = regios.find((x) => x.id === id)
+  if (!r) return
+  bewaarFormulier()
+  S.apparaat.opties = { ...S.apparaat.opties, regio: id }
+  gekozenStart = null
+  formOpen = true
+  if (tab !== 'plan') gaNaarTab('plan')
+  kaart.passend(bboxRond(r.lon, r.lat, r.km))
+  renderLinks()
+}
+
 /** Wat de kaart toont volgt de staat: voorstellen onder Plannen, anders de open tocht. */
 function syncKaart() {
   if (!kaart) return
@@ -111,7 +176,11 @@ function syncKaart() {
   kaart.tekenVoorstellen(metVoorstellen ? voorstellen.tochten : null, { actief: voorstelActief, licht: voorstelLicht })
   kaart.tekenTocht(!metVoorstellen && berekend ? berekend : null, { actief: dagLicht ?? actief })
   kaart.zetFocus(metVoorstellen || !!berekend)
-  $('#legenda').innerHTML = Sch.legendaHtml({ hutten: !!S.apparaat.lagen.hutten, ferrata: !!S.apparaat.lagen.ferrata, tocht: !metVoorstellen && !!berekend, voorstellen: metVoorstellen ? voorstellen.tochten.length : 0 })
+  // Gebieden om uit te kiezen: alleen bij het formulier (nog niets gezocht of "Wijzig")
+  const kiezen = tab === 'plan' && !bezig && !metVoorstellen && !gekozenStart && regioStat.size
+  kaart.tekenRegios(kiezen ? regioLijst() : null, { actief: S.apparaat.opties.regio })
+  $('#legenda').innerHTML = Sch.legendaHtml({ hutten: !!S.apparaat.lagen.hutten, ferrata: !!S.apparaat.lagen.ferrata, tocht: !metVoorstellen && !!berekend, voorstellen: metVoorstellen ? voorstellen.tochten.length : 0, gebieden: kiezen ? { kleur: REGIO_KLEUR[regioKleur] || PUZZEL[0], wat: { ferrata: 'ferrata\'s', hutten: 'bemande hutten', toppen: 'toppen' }[regioKleur] || null } : null })
+
 }
 
 function toonDetail(d) {
@@ -603,6 +672,23 @@ $('#links').addEventListener('pointerleave', () => { if (voorstelLicht != null |
 document.addEventListener('submit', (ev) => { if (ev.target.id === 'plan-form') { ev.preventDefault(); maakTochten() } })
 document.addEventListener('change', async (ev) => {
   const el = ev.target
+  if (el.closest('#plan-form') && el.name === 'land') {
+    bewaarFormulier()
+    landFilter = el.value
+    const zicht = regios.filter((r) => !landFilter || r.land === landFilter)
+    if (landFilter && !zicht.some((r) => r.id === S.apparaat.opties.regio)) S.apparaat.opties = { ...S.apparaat.opties, regio: zicht[0].id }
+    if (zicht.length) kaart.passend(zicht.map((r) => bboxRond(r.lon, r.lat, r.km)).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]))
+    renderLinks()
+    return
+  }
+  if (el.closest('#plan-form') && el.name === 'regioKleur') {
+    bewaarFormulier()
+    regioKleur = el.value
+    if (regioKleur === 'toppen') laadToppen(regios.filter((r) => !landFilter || r.land === landFilter).map((r) => r.id))
+    renderLinks()
+    return
+  }
+  if (el.closest('#plan-form') && el.name === 'regio') { if (el.value !== '_start') kiesRegio(el.value); return }
   if (el.closest('#plan-form') && el.name === 'modus') { $('#plan-form [name=maxFerrata]').disabled = el.value === 'wandel'; $('#plan-form [name=ferrataKeuze]').disabled = el.value !== 'combi' }
   else if (el.dataset.laag) { S.apparaat.lagen[el.dataset.laag] = el.checked; opslaan(); kaart.zetLagen(S.apparaat.lagen, netwerkProfiel(S.apparaat.profiel)); syncKaart() }
   else if (el.dataset.basis !== undefined && el.tagName === 'SELECT') { S.apparaat.basis = el.value; opslaan(); kaart.zetBasis(el.value) }
@@ -675,6 +761,7 @@ async function start() {
     onFerrata: (fid) => toonFerrata(fid),
     onEtappe: (i) => toonEtappe(i),
     onVoorstel: (i) => toonVoorstel(i, { zoom: false }),
+    onRegio: (id) => kiesRegio(id),
     onLift: (id) => { const l = D.liftMap.get(id); if (l) toonDetail({ soort: 'lift', titel: l.naam || 'Lift', html: `<dl class="feiten"><dt>Soort</dt><dd>${Sch.esc(l.soort)}</dd><dt>Dal → berg</dt><dd>${l.hoogteDal ?? '?'} → ${l.hoogteBerg ?? '?'} m</dd><dt>Ritduur</dt><dd>${l.duurMin} min ${l.bron?.duurMin === 'osm' ? '' : '(schatting uit de lengte)'}</dd><dt>Zomerbedrijf</dt><dd>onbekend: kijk op de website van de lift</dd></dl>${l.web ? `<a class="knop knop--klein" href="${Sch.esc(l.web)}" target="_blank" rel="noopener">Website (tijden en prijzen)</a>` : `<a class="knop knop--klein knop--rand" target="_blank" rel="noopener" href="https://duckduckgo.com/?q=${encodeURIComponent(`${l.naam || ''} seilbahn sommer`)}">Zoek tijden en prijzen</a>`}<p class="bron">OpenStreetMap</p>` }) },
     onEten: (e) => toonDetail({ soort: 'eten', titel: e.naam, html: `<p class="klein">${Sch.esc(e.reden || 'Eetgelegenheid')}</p><dl class="feiten"><dt>Hoogte</dt><dd>${e.hoogte ?? '?'} m</dd><dt>Open</dt><dd>${Sch.esc(e.opening || 'onbekend')}</dd></dl>${e.contact?.web ? `<a href="${Sch.esc(e.contact.web)}" target="_blank" rel="noopener">Website</a>` : ''}<p class="bron">OpenStreetMap</p>` }),
     onTop: (t) => toonDetail({ soort: 'top', titel: `▲ ${t.naam}`, html: `<p>${t.hoogte ? `${t.hoogte} m` : ''}</p><p class="klein">Toppen als doel per etappe of vanuit een hut staan bij de tocht.</p><p class="bron">OpenStreetMap</p>` }),
@@ -688,11 +775,13 @@ async function start() {
     },
   })
   acties['toegang-start'] = () => { const t = detail.t; gekozenStart = { type: 'toegang', id: t.id, naam: t.naam || (t.bij ? `Parkeerplaats bij ${t.bij}` : 'Startpunt'), soort: t.soort, lon: t.lon, lat: t.lat, g: t.g }; formOpen = true; gaNaarTab('plan'); kaart.markeer(t.lon, t.lat, 'Startpunt') }
+  for (const r of regios) regioStat.set(r.id, regioCijfers(r, { hutten: D.hutten, ferratas: D.ferratas }))
+  if (D.index.grens?.length) for (const v of regioVlakken(regios, D.index.grens)) vlakken.set(v.id, v)
   kaart.zetBasis(S.apparaat.basis)
   kaart.zetLagen(S.apparaat.lagen, netwerkProfiel(S.apparaat.profiel))
   kaart.zetData(D)
   const regio = regios.find((r) => r.id === S.apparaat.opties.regio) || regios[0]
-  kaart.vlieg(regio.lon, regio.lat, 10)
+  kaart.vlieg(regio.lon, regio.lat, S.apparaat.actieveTocht ? 10 : 8) // zonder tocht: overzicht met de gebieden eromheen
   rek.start().catch((e) => console.warn('worker', e))
   registreer()
   try { S.apparaat.persistent = (await navigator.storage?.persisted?.()) || (await navigator.storage?.persist?.()) || false } catch { /* geen ondersteuning */ }
