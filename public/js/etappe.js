@@ -2,7 +2,7 @@
 // hoogteprofiel, en een wandelalternatief voor het moeilijkste stuk.
 import { afstand } from './geo.js'
 import { F_ONBEKEND, rangVanCode } from './graad.js'
-import { boogToegestaan, dijkstra, kostenVoor, padNaar, STANDAARD_PROFIEL } from './graaf.js'
+import { boogToegestaan, dijkstra, ferrataRangVoor, kostenVoor, padNaar, STANDAARD_PROFIEL } from './graaf.js'
 import { ferrataSnelheid, uren, WANDEL } from './tijd.js'
 
 const HUT_PAD_M_PER_UUR = 3500 // het stukje van de hut naar het pad
@@ -25,6 +25,11 @@ export function padStats(g, codes, p = STANDAARD_PROFIEL, { extraM = 0 } = {}) {
   const namen = []
   const ferrataLijst = []
   let huidige = null
+  // DIN 33466 per deelstuk: aaneengesloten stukken met dezelfde soort (wandel/ferrata) en richting (op/af)
+  const delen = []
+  let deel = null
+  let gletsjerM = 0
+  let ladders = 0
   for (const code of codes) {
     const e = code >> 1
     const l = E.l[e]
@@ -33,20 +38,31 @@ export function padStats(g, codes, p = STANDAARD_PROFIEL, { extraM = 0 } = {}) {
     op += o
     af += a
     const f = E.f[e]
+    if (E.gl) gletsjerM += E.gl[e]
+    if (E.ld && E.ld[e]) ladders++
+    const soort = f ? 'f' : 'w'
+    const richting = Math.abs(o - a) >= 15 ? (o > a ? 'op' : 'af') : deel?.richting ?? (o >= a ? 'op' : 'af') // kleine golfjes horen bij het lopende deel
+    if (!deel || deel.soort !== soort || deel.richting !== richting) delen.push((deel = { soort, richting, l: 0, op: 0, af: 0, rang: null }))
+    deel.l += l
+    deel.op += o
+    deel.af += a
+    if (f) { const rr = ferrataRangVoor(g, e, p) ?? 3; if (deel.rang == null || rr > deel.rang) deel.rang = rr }
     if (f) {
       ferrata = true
       fer.l += l
       fer.op += o
       fer.af += a
       const r = f === F_ONBEKEND ? null : rangVanCode(f)
-      if (r == null) ferOnbekend = true
+      if (f === F_ONBEKEND) ferOnbekend = true
       else if (maxFer == null || r > maxFer) maxFer = r
       const naam = g.naam(e)
       if (!huidige || huidige.naam !== naam) {
-        huidige = { naam, rang: r, m: 0, onbekend: r == null, afgeleid: !!E.fi[e] }
+        huidige = { naam, rang: r, m: 0, onbekend: r == null, afgeleid: r == null && E.fa ? (E.fa[e] ? rangVanCode(E.fa[e]) : null) : null, fr: E.fr ? E.fr[e] - 1 : -1, op: 0, af: 0 }
         ferrataLijst.push(huidige)
       }
       huidige.m += l
+      huidige.op += o
+      huidige.af += a
       if (r != null && (huidige.rang == null || r > huidige.rang)) huidige.rang = r
       if (r == null) huidige.onbekend = true
     } else {
@@ -64,10 +80,13 @@ export function padStats(g, codes, p = STANDAARD_PROFIEL, { extraM = 0 } = {}) {
       if (h < laagste) laagste = h
     }
   }
-  const t =
-    uren(wandel.l + extraM, wandel.op, wandel.af, { tempo: p.tempo, snelheid: WANDEL }) +
-    (fer.l ? uren(fer.l, fer.op, fer.af, { tempo: p.tempo, snelheid: ferrataSnelheid(maxFer ?? 3) }) : 0) +
-    extraM / HUT_PAD_M_PER_UUR
+  let ferrataUren = 0
+  let t = extraM / HUT_PAD_M_PER_UUR
+  for (const d of delen) {
+    const u = d.soort === 'f' ? uren(d.l, d.op, d.af, { tempo: p.tempo, snelheid: ferrataSnelheid(d.rang ?? 3) }) : uren(d.l, d.op, d.af, { tempo: p.tempo, snelheid: WANDEL })
+    t += u
+    if (d.soort === 'f') ferrataUren += u
+  }
   return {
     afstand: afst,
     op,
@@ -79,6 +98,12 @@ export function padStats(g, codes, p = STANDAARD_PROFIEL, { extraM = 0 } = {}) {
     maxFerrata: maxFer, // rang (0–6) of null
     ferrata,
     ferrataM: fer.l,
+    ferrataUren,
+    wandelM: wandel.l,
+    wandelOp: wandel.op,
+    wandelAf: wandel.af,
+    gletsjerM,
+    ladders,
     ferrataOnbekend: ferOnbekend,
     wegM,
     ferrataLijst,

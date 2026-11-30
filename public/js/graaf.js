@@ -12,6 +12,7 @@ export const boogVan = (code) => code >> 1
 
 export class Graaf {
   constructor(json) {
+    if (json.v === 2 && json.nx) return this.vanSamengevoegd(json)
     const { nodes, edges: E } = json
     this.n = nodes.x.length
     this.m = E.a.length
@@ -51,6 +52,45 @@ export class Graaf {
     }
     this._raster = null
     this._kostenCache = new Map()
+  }
+
+  /** Uit voegTegelsSamen() (tegels.js): alles staat al in getypte arrays. */
+  vanSamengevoegd(s) {
+    this.n = s.nx.length
+    this.m = s.E.a.length
+    this.nx = s.nx
+    this.ny = s.ny
+    this.ne = s.ne
+    this.E = s.E
+    this.namen = s.namen
+    this.gx = s.gx
+    this.gy = s.gy
+    this.ge = s.ge
+    this.sleutel = s.sleutel
+    this.tegels = s.tegels
+    this.bouwBuren()
+    return this
+  }
+
+  bouwBuren() {
+    const E = this.E
+    const graad = new Int32Array(this.n + 1)
+    for (let e = 0; e < this.m; e++) { graad[E.a[e] + 1]++; graad[E.b[e] + 1]++ }
+    for (let i = 0; i < this.n; i++) graad[i + 1] += graad[i]
+    this.adjStart = graad
+    this.adj = new Int32Array(this.m * 2)
+    const vul = graad.slice(0, this.n)
+    for (let e = 0; e < this.m; e++) { this.adj[vul[E.a[e]]++] = e * 2; this.adj[vul[E.b[e]]++] = e * 2 + 1 }
+    this._raster = null
+    this._kostenCache = new Map()
+  }
+
+  /** Knoop bij een exacte OSM-coördinaat [x, y] (gehele getallen × 1e7), of -1. */
+  knoopBij(xy) {
+    if (!xy || !this.sleutel) return -1
+    const [x, y] = xy
+    const k = x >= 5e7 && x < 17e7 && y >= 43e7 && y < 43e7 + 67108864 ? (x - 5e7) * 67108864 + (y - 43e7) : `${x},${y}`
+    return this.sleutel.get(k) ?? -1
   }
 
   van(code) { return (code & 1) === 0 ? this.E.a[code >> 1] : this.E.b[code >> 1] }
@@ -121,23 +161,43 @@ export const STANDAARD_PROFIEL = Object.freeze({
   modus: 'combi', // 'wandel' (geen ferrata) | 'combi' | 'ferrata'
   maxFerrata: 3, // hoogste rang die mag (3 = C); null bij 'wandel'
   maxSac: 4, // hoogste T-graad (4 = T4)
-  onbekendFerrata: false, // ferrata zonder graad toestaan?
+  // Ferrata-stuk zonder graad in OSM: 'nee' (streng, standaard), 'afgeleid' (mag als de rest van dezelfde ferrata
+  // binnen je limiet valt; gemarkeerd) of 'ja' (altijd, met waarschuwing). Regel: onbekend blijft onbekend.
+  onbekendFerrata: 'nee',
+  gletsjer: false, // gletsjeroversteken toestaan (vergt ervaring en uitrusting)
   wegen: true, // over wegen mag, tegen een kleine straf
   ferrataVoorkeur: 0.75, // < 1: ferrata-stukken tellen "korter" mee, zodat de router ze eerder kiest
   tempo: 1,
 })
 
-export const profielSleutel = (p) => JSON.stringify([p.modus, p.maxFerrata, p.maxSac, p.onbekendFerrata, p.wegen, p.ferrataVoorkeur, p.tempo])
+const onbekendStand = (p) => (p.onbekendFerrata === true ? 'ja' : p.onbekendFerrata === false || p.onbekendFerrata == null ? 'nee' : p.onbekendFerrata)
 
-/** Mag een boog in dit profiel? Ferrata's: de ferrata-limiet; gewone paden: de T-limiet. */
+export const profielSleutel = (p) => JSON.stringify([p.modus, p.maxFerrata, p.maxSac, onbekendStand(p), !!p.gletsjer, p.wegen, p.ferrataVoorkeur, p.tempo])
+
+const GLETSJER_DREMPEL_M = 25 // korter stukje "gletsjer" is meestal een randfout in de kaart
+
+/** De rang waarmee een ferrata-boog in dit profiel telt (voor toets en tijd), of null als hij niet mag. */
+export function ferrataRangVoor(g, e, p) {
+  const f = g.E.f[e]
+  if (!f) return null
+  if (f !== F_ONBEKEND) return rangVanCode(f)
+  const stand = onbekendStand(p)
+  const fa = g.E.fa ? g.E.fa[e] : 0
+  if (stand === 'afgeleid' && fa) return rangVanCode(fa)
+  if (stand === 'ja') return fa ? rangVanCode(fa) : 3
+  return null
+}
+
+/** Mag een boog in dit profiel? Ferrata's: de ferrata-limiet; gewone paden: de T-limiet; gletsjers: alleen als gekozen. */
 export function boogToegestaan(g, e, p) {
+  if (!p.gletsjer && g.E.gl && g.E.gl[e] > GLETSJER_DREMPEL_M) return false
   const f = g.E.f[e]
   if (f) {
     if (p.modus === 'wandel' || p.maxFerrata == null) return false
-    if (f === F_ONBEKEND) return !!p.onbekendFerrata
     // Voor een ferrata beslist de ferrata-graad, niet de T-graad: ferrata's zijn in OSM vaak T4–T6
     // getagd, ongeacht hoe makkelijk ze zijn. De T-limiet geldt alleen voor gewone paden.
-    return rangVanCode(f) <= p.maxFerrata
+    const r = ferrataRangVoor(g, e, p)
+    return r != null && r <= p.maxFerrata
   }
   const s = g.E.s[e]
   if (s && s > p.maxSac) return false
@@ -150,8 +210,8 @@ export function boogUren(g, code, p = STANDAARD_PROFIEL) {
   const [op, af] = g.opAf(code)
   const f = g.E.f[e]
   const l = g.E.l[e]
-  const t = f ? uren(l, op, af, { tempo: p.tempo, snelheid: ferrataSnelheid(f === F_ONBEKEND ? 3 : rangVanCode(f)) }) : uren(l, op, af, { tempo: p.tempo, snelheid: WANDEL })
-  return t
+  if (!f) return uren(l, op, af, { tempo: p.tempo, snelheid: WANDEL })
+  return uren(l, op, af, { tempo: p.tempo, snelheid: ferrataSnelheid(ferrataRangVoor(g, e, p) ?? 3) })
 }
 
 /**

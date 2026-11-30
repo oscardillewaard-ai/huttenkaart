@@ -1,0 +1,16 @@
+{
+  "uitleg": "Grens van het Alpengebied (benadering van de Alpenconventie, met de hand getekend, ~10 km nauwkeurig) en het tegelraster van de routegraaf. Tegel x,y = floor((lon - oorsprong.lon) / maat), floor((lat - oorsprong.lat) / maat).",
+  "tegel": { "oorsprong": { "lon": 5.0, "lat": 43.5 }, "maat": 0.25, "marge": 0.04 },
+  "grens": [
+    [5.30, 44.00], [5.20, 44.60], [5.25, 45.10], [5.45, 45.60], [5.75, 46.00], [6.30, 46.35], [6.90, 46.55],
+    [7.40, 46.80], [8.00, 46.95], [8.70, 47.15], [9.10, 47.25], [9.50, 47.45], [9.95, 47.58], [10.60, 47.70],
+    [11.30, 47.78], [12.20, 47.87], [13.00, 47.88], [13.60, 47.98], [14.40, 47.98], [15.30, 48.07], [16.15, 47.97],
+    [16.15, 47.40], [15.60, 46.95], [15.70, 46.50], [14.90, 46.05], [14.00, 45.95], [13.20, 46.12], [12.40, 45.92],
+    [11.60, 45.70], [10.90, 45.52], [10.20, 45.58], [9.30, 45.78], [8.60, 45.73], [7.90, 45.48], [7.40, 45.05],
+    [7.30, 44.48], [7.60, 44.12], [7.70, 43.85], [7.20, 43.65], [6.60, 43.55], [5.90, 43.70], [5.30, 44.00]
+  ],
+  "landen": {
+    "uitleg": "Grove landvakken voor het compleetheidsrapport; wordt verfijnd met de OSM-tag addr:country of is_in waar aanwezig.",
+    "bron": "Hut-landtoewijzing gebeurt in de pipeline met de grenspolygonen uit OSM (admin_level=2) als die in de PBF zitten."
+  }
+}
