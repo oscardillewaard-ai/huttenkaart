@@ -1,38 +1,55 @@
 # PROGRESS
 
 Begint een sessie met "ga verder": lees dit bestand en ga verder bij het eerste punt onder "Nog te doen".
-Opdracht (30 nov 2026): hele Alpen, PC-first, generator zoals Mountain Beat, zie AUDIT.md en docs/ALPEN-DATA-ONDERZOEK.md.
-Branch: `ccr-2d4cfe75-8rz8ti` (sessie-branch; PR naar `main` aan het eind).
+Opdracht (30 nov 2026): hele Alpen, PC-first, generator zoals Mountain Beat; zie AUDIT.md en docs/ALPEN-DATA-ONDERZOEK.md.
+Branch: `ccr-2d4cfe75-8rz8ti` → pull request naar `main`.
 
 ## Afspraken van Tarapp (gelezen in `oscardillewaard-ai/Tezt`, `public/sportagenda/`)
 Geen buildstap/frameworks/CDN; localStorage `huttenkaart.v1` (nooit wijzigen) + `huttenkaart.sync` (buiten back-up);
-network-first `sw.js` (`no-cache`, eigen origin, eigen caches `huttenkaart-`), `updateViaCache: 'none'`, `reg.update()`
-bij terugkomen, herladen pas als niets open staat; release = `APP_VERSION` + `CACHE` + `CHANGELOG` (test bewaakt).
+network-first `sw.js` (`no-cache`, eigen origin, eigen caches `huttenkaart-*`), `updateViaCache: 'none'`, `reg.update()`
+bij terugkomen, herladen pas als niets open staat; release = `APP_VERSION` + `CACHE` + `CHANGELOG` (test bewaakt);
+geen trek-omlaag-om-te-verversen. Nieuw: datategels in een aparte cache `huttenkaart-data` met plafond (160 bestanden),
+zodat de gedeelde opslag van het domein klein blijft.
 
 ## Afwijkingen van het onderzoek (met reden)
-- **Lokaal openstreetmap.fr-landsextracten i.p.v. Geofabrik "Alps"**: Geofabrik weigert deze cloudomgeving (connection reset).
-  Beieren/Slovenië/Liechtenstein staan daar niet: lokaal alleen hutten via 5 kleine Overpass-vragen (`aanvul-overpass.mjs`).
-  In GitHub Actions gebruikt de workflow wél Geofabrik Alps.
-- **Hoogte: Terrarium z13 i.p.v. Copernicus GLO-30**: al in gebruik, geen GeoTIFF-lezer nodig, gemeten mediaan 4–10 m t.o.v. OSM-ele.
-- **Onbekende ferrata-graad blijft onbekend** (CLAUDE.md); de "graad van de rest van dezelfde ferrata" staat apart (`fa`) en telt alleen als je `afgeleid` kiest.
-- **Clubreferentie**: Wikipedia weigert dit IP (rate-limit); Wikidata heeft P127/P5757/P5759/P5761 en dient als onafhankelijke referentie.
+- **Lokaal openstreetmap.fr-landsextracten i.p.v. Geofabrik "Alps"**: Geofabrik weigert deze cloudomgeving. Beieren,
+  Slovenië en Liechtenstein staan daar niet: lokaal alleen hun hutten via 5 kleine Overpass-vragen (`aanvul-overpass.mjs`),
+  dus lokaal geen paden daar. De workflow in Actions gebruikt wél Geofabrik Alps (alles compleet).
+- **Hoogte: Terrarium z13 i.p.v. Copernicus GLO-30**: al in gebruik, geen GeoTIFF-lezer nodig, gemeten mediaan 4–10 m.
+- **Onbekende ferrata-graad blijft onbekend** (CLAUDE.md); "graad van de rest van de ferrata" (`fa`) alleen bij opt-in.
+- **Routering in de browser** op tegels (eigen Dijkstra) i.p.v. BRouter (geen ferrata-graadlimiet in BRouter; zie tools/brouter).
+  Het vooraf berekende netwerk (8 profielen) is releaseproduct + kaartlaag; de generator rekent exact op de tegels.
+- **PMTiles zonder alle wandelpaden**: die staan al in de graaftegels (t/) en zouden ~500 MB dubbel zijn. Lagen: hutten,
+  ferratas, gletsjers, netwerk, liften. Eigen MVT/PMTiles-schrijver, gecontroleerd met de officiële `pmtiles`-lezer.
+- **Clubreferentie**: Wikipedia weigert dit IP; Wikidata (P127/P5757/P5759/P5761) is de onafhankelijke referentie.
+- **refuges.info niet samengevoegd** (licentie CC BY-SA vs ODbL): alleen het id als link via Wikidata.
 
 ## Pipeline (tools/alpen/, volgorde)
 1. `python3 -I tools/alpen/extraheer.py tmp/alpen <pbf…>` (pyosmium; ~20 min voor 4,4 GB)
-2. `node tools/alpen/punten.mjs` (indeling hut/eten/toegang/top, Wikidata, club, ontdubbelen)
-3. `node tools/alpen/ferratas.mjs` (ways → ferrata's)
-4. `node tools/alpen/tegels.mjs [--bbox]` (graaf per 0,25°-tegel; ~3 s/tegel, 4 werkers)
-5. `node tools/alpen/afronden.mjs` (public/data/alpen/: index, hutten, ferratas, liften, p/, t/)
-6. `node tools/alpen/netwerk.mjs` (hut-tot-hut per profiel → n/<profiel>/)
-7. `node tools/alpen/rapport.mjs` (docs/COMPLEETHEID.md; SAC/DAV/ÖAV/AVS ≥ 95 % ✅)
+2. `node tools/alpen/punten.mjs` · 3. `ferratas.mjs` · 4. `tegels.mjs` (~3 s/tegel) · 5. `afronden.mjs`
+6. `netwerk.mjs` + `netwerk-kaart.mjs` · 7. `rapport.mjs [--vorige …]` · 8. `pmtiles.mjs` + `geojson.mjs`
+9. `bootstrap.mjs maak` (alleen als de bootstrap-tegels in git ververst moeten worden)
 
-## Stand
-- [x] AUDIT.md
-- [x] Extractie hele Alpen, punten, ferrata's, tegels (lokaal gebouwd), rapport
-- [ ] netwerk.mjs draaien; PMTiles; workflow `alpen-data.yml` (maandelijks, release); bootstrap-data in git
-- [ ] App: tegels laden (tegels.js klaar, Graaf v2 klaar), PC-first UI, lagen
-- [ ] Generator v2 + functies 3–13
-- [ ] KLAAR-test, README, PR
+## Gecontroleerd (zelf gedraaid)
+- Hele Alpen lokaal gebouwd: 6419 hutten (4299 bemand, 6045 aan de graaf), 1467 ferrata's, 4655 liften, 383 tegels,
+  ~265.000 netwerkverbindingen per profiel. Compleetheid: SAC 157 %, DAV 119 %, ÖAV 95,7 %, AVS 118 % (alle ≥ 95 %).
+- `npm test`: 52 unit-tests groen (op de echte data én op alleen de bootstrap-data), lint schoon.
+- `node tests/e2e.mjs`: 76 controles groen op pc (1440×900) en telefoon: Rosengarten 5 dagen lus, 4 dagen lineair,
+  wandelvariant; Dachstein 4 dagen lus, 5 dagen lineair; doorgang/extra, lunch, boekingslijst, kosten, GPX, PDF-gids,
+  ov-terugweg (Transitous), opslaan na herladen, vergelijken, lagen, eigen graad, geen consolefouten.
+- Ferrata-routes vergeleken met ruwe Overpass-geometrie (fixtures): ≥ 90 % van elk stuk binnen 15 m.
+
+## Niet gecontroleerd (aanname)
+- De workflow Alpen-data in GitHub Actions (nog nooit gedraaid; schijf/tijd geschat op ~10 GB en ~1 uur).
+- Echte iPhone/Android; GitHub Pages-limiet met ~600 MB data (onder de 1 GB, niet getest).
+- Ferrata-tempo, sneeuwgrenzen, kosten en het boekingsadvies zijn eigen schattingen/vuistregels (zo gemarkeerd).
+
+## Voor Oscar
+1. PR samenvoegen; daarna **Actions → Alpen-data → Run workflow** voor de eerste volledige release (tot dan draait de site op
+   de bootstrap-data: hutten overal, routes alleen rond Rosengarten en Dachstein).
+2. Transitous vraagt open-source code: zet een licentie in de repo (bijv. MIT) als je dat goed vindt.
+3. Vul `public/data/boeking.json` aan (hut-reservation-id's, boekingsstart, prijzen) voor je eigen hutten.
 
 ## Nog te doen
-Zie "Stand". Volgende stap: netwerk draaien, daarna de app ombouwen.
+Niets verplichts. Ideeën: echte paden-PMTiles als de Pages-limiet het toelaat; refuges.info als aparte laag; komoot-achtige
+foto's/highlights (geen open bron gevonden).

@@ -27,19 +27,30 @@ Onderscheid: **gecontroleerd** = ik heb het in deze sessie zelf opgehaald of gem
 ### Combineren tot één hutrecord
 OSM is leidend (naam, plek). Wikidata en refuges.info vullen alleen lege velden aan. Elk veld heeft een bron (`bron.<veld>`: osm/wd/rf/dem/afg) en de datum staat per bron (`datum`): OSM = laatste bewerking van het element, Wikidata/refuges = ophaaldatum. De hutkaart toont dat per gegeven. Ledenkorting (Gegenrecht) is **afgeleid van de eigenaar** en zo gemarkeerd; ze staat niet in de bronnen.
 
-## b) Bestaande apps: wat ik overnam
+## b) Bestaande apps: wat ik overnam (v3)
 
-*Dit is uit mijn kennis van deze apps, niet in deze sessie nagelopen (de apps zelf kon ik niet gebruiken).*
+*Uit mijn kennis van deze apps, niet in deze sessie nagelopen (de apps zelf kon ik niet gebruiken). Zie ook AUDIT.md.*
 
-| App | Sterk | Overgenomen |
+| App | Sterk | Overgenomen in Huttenkaart v3 |
 |---|---|---|
-| komoot | routeplanner met hoogteprofiel, kleur per ondergrond/moeilijkheid, GPX-export | hoogteprofiel per etappe met kleur voor ferrata; GPX per dag |
-| Outdooractive / alpenvereinaktiv | hutten + tochten in één kaart, filters op moeilijkheid | lagen met aan/uit, graad-kleuren, filters op graad en uren |
-| Bergfex | tijd en hoogtemeters prominent, tochtenlijst | cijferregel (tijd · km · ↑ ↓ · hoogste punt) bovenaan elke etappe |
-| Gaia GPS | lagen kiezen, offline | lagenpaneel, offline bruikbaar (service worker + gebiedspakket in cache) |
-| Mapy.com | duidelijke topokaart, route slepen | route aanpassen door een handvat te slepen |
-| PeakVisor | toppen en passen herkennen | toppen, passen en liften als hulplaag |
-| hut-reservation.org | per hut contact, seizoen, boekingsstatus | contact + seizoen + deep-link; boekingsstatus per hut (nog niets/gebeld/geboekt) in de tocht |
-| Hütten-Holiday | hutten per regio vergelijken | gebied-keuze en hutvergelijking via netwerk en "bereik" |
+| komoot | routeplanner met hoogteprofiel, kleur per moeilijkheid, "Highlights" onderweg, GPX | hoogteprofiel per etappe met ferrata in warme kleur; lunchplekken en toppen als "highlights" langs de route; GPX per dag met waypoints |
+| Outdooractive / alpenvereinaktiv | hutten en tochten in één kaart, filters, clubhutpagina's, Tourenplaner met etappes | lagen aan/uit; filters op graad, uren en hoogtemeters; link naar de officiële Alpenverein-/SAC-hutpagina (via Wikidata-id); dagplanning links |
+| Bergfex | tijd, hoogtemeters en hoogste punt prominent, liften/bergbanen per gebied | cijferregel per etappe (tijd · km · ↑ ↓ · top); liften als laag en als optie per etappe |
+| Mapy.com | heldere topokaart, route slepen, toeristische lagen | via-punten in het plan (wandelvariant kiezen); topo-ondergrond |
+| PeakVisor | toppen herkennen en als doel kiezen | toppen als laag en als optioneel doel per etappe of als dag vanuit de hut |
+| HutHop / hut-reservation.org | hutten vinden en boeken, beschikbaarheid | per hut boekingssysteem, links en een eigen bijgehouden boekingslijst met tijdlijn (geen scraping van beschikbaarheid) |
+| Mountain Beat / bookatrekking | complete meerdaagse tochten met startpunt, dagindeling, boekingen | generator vanaf een gerangschikt toegangspunt, lus of lineair met terugweg, boekingslijst, kosten en een PDF-reisgids |
 
-Wat geen van deze apps (voor zover ik weet) doet en hier de kern is: het **huttennetwerk** (welke hutten zijn aan elkaar te knopen), de **tochtgenerator met uitleg**, en **ferrata-dagtochten per hut** als rustdag-tip.
+Wat geen van deze apps (voor zover ik weet) zo doet en hier de kern is: een **generator over de hele Alpen** met
+ferrata-graadfilter, **doorgang vs. extra**-ferrata's met wandelalternatief, **sneeuw- en gletsjeradvies** per etappe,
+en een **compleetheidsrapport** per club.
+
+## c) Databronnen v3 (hele Alpen)
+Zie `docs/ALPEN-DATA-ONDERZOEK.md` (onderzoek) en `docs/DATA.md` (formaat). Gecontroleerd in deze sessie:
+- Geofabrik weigert deze cloudomgeving (connection reset); openstreetmap.fr-landsextracten wel (13 MB/s). In Actions: Geofabrik.
+- Wikidata: 2245 berghutten in de Alpen-bbox; P127 (eigenaar) 1068×, P5757 DAV-hut-ID 646×, P5759 ÖAV-hut-ID 588×,
+  P5761 SAC-ID 223×, OSM-id's ~590×. Formatter-URL's (clubpagina's) opgehaald.
+- Wikipedia-API weigert dit gedeelde IP (rate-limit): niet gebruikt.
+- Transitous (MOTIS 2): CORS open; voorwaarden: open-source, niet-commercieel, bronvermelding, weinig verzoeken;
+  dienstregeling ~12 dagen vooruit (gemeten).
+- Natural Earth landsgrenzen (publiek domein) voor het rapport.
