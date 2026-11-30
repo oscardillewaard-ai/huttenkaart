@@ -27,6 +27,7 @@ if (actie === 'maak') {
     await mkdir(join(BOOT, 'nk', prof), { recursive: true })
     for (const t of TEGELS) if (existsSync(join(UIT, 'nk', prof, `${t}.json`))) await cp(join(UIT, 'nk', prof, `${t}.json`), join(BOOT, 'nk', prof, `${t}.json`))
   }
+  await writeFile(join(BOOT, 'LICENTIE.md'), '# Licentie van deze data\n\nAfgeleid van OpenStreetMap: © OpenStreetMap-bijdragers, Open Database License (ODbL) 1.0\n(https://www.openstreetmap.org/copyright). Aangevuld met Wikidata (CC0) en hoogtes uit AWS Terrain Tiles.\nDe code van Huttenkaart valt onder de MIT-licentie (zie LICENSE in de hoofdmap).\n')
   const index = JSON.parse(await readFile(join(UIT, 'index.json'), 'utf8'))
   index.tegels = TEGELS.filter((t) => existsSync(join(UIT, 't', `${t}.json`)))
   index.bootstrap = true

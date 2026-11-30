@@ -58,6 +58,9 @@ Maandelijks automatisch via de workflow **Alpen-data** (Geofabrik "Alps"-PBF →
 2. Een Worker maken met `proxy/huttenkaart-sync-worker.js`; KV-binding `HUTTEN` aan die namespace.
 3. In de app: Meer → adres van de worker → "Groep starten" → "Deel koppel-link" naar je vriendin.
 
+## Licentie
+De code is open source onder de **MIT-licentie** (`LICENSE`). De kaartdata is afgeleid van OpenStreetMap en valt onder de **ODbL 1.0** (© OpenStreetMap-bijdragers); Leaflet houdt zijn eigen BSD-2-licentie.
+
 ## Bronnen en licenties
 Kaartdata © OpenStreetMap-bijdragers (ODbL); Wikidata (CC0); hoogtes uit AWS Terrain Tiles; tegels OpenTopoMap
 (CC-BY-SA)/OpenStreetMap; routes Waymarked Trails; ov Transitous. Leaflet (BSD-2) in `public/vendor/`.

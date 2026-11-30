@@ -47,7 +47,7 @@ zodat de gedeelde opslag van het domein klein blijft.
 ## Voor Oscar
 1. PR samenvoegen; daarna **Actions → Alpen-data → Run workflow** voor de eerste volledige release (tot dan draait de site op
    de bootstrap-data: hutten overal, routes alleen rond Rosengarten en Dachstein).
-2. Transitous vraagt open-source code: zet een licentie in de repo (bijv. MIT) als je dat goed vindt.
+2. ~~Licentie~~: gedaan, code MIT (`LICENSE`), data ODbL (voorwaarde van Transitous: open-source code).
 3. Vul `public/data/boeking.json` aan (hut-reservation-id's, boekingsstart, prijzen) voor je eigen hutten.
 
 ## Nog te doen
