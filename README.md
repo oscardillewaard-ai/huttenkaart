@@ -15,6 +15,8 @@ Adres: `https://oscardillewaard-ai.github.io/huttenkaart/`
   Uitvoer: gerangschikte complete tochten met uitleg en de beste startpunten (parkeren, ov, lift).
   Bij *Combinatie* kies je hoe ferrata's meetellen: alleen als het niet anders kan, onderweg zonder omweg, of
   minstens 1–3 ferrata-dagen. Daarnaast toppen als omweg (1–3 of waar het in de dag past) en asfalt vermijden.
+- **Gebied kiezen**: de Alpen als puzzelkaart met aanklikbare gebieden, filter per land, en inkleuren op
+  ferrata-dichtheid, hutten of toppen; per gebied de tellingen (hutten, ferrata's per graad, toppen).
 - **Werkwijze op de pc**: na het zoeken staan de voorstellen naast elkaar op de kaart (elk een kleur en nummer); muis
   erboven of ← → om ze te bekijken, *Naast elkaar* voor een tabel, *Wijzig* om de zoekvraag aan te passen zonder de
   voorstellen kwijt te raken. Bij een tocht: ← → of 1–9 door de dagen, vanuit een etappe naar de hut van die nacht,
