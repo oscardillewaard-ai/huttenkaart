@@ -36,6 +36,10 @@ let boekLijst = { systemen: {}, hutten: {} }
 let tab = 'plan'
 let bezig = false
 let voorstellen = null
+let voorstelActief = null // gekozen voorstel in de lijst (op de kaart benadrukt)
+let voorstelLicht = null // voorstel of dag onder de muis
+let dagLicht = null
+let formOpen = true // formulier tonen in plaats van de voorstellen
 let gekozenStart = null
 let huidig = null // {id, naam, plan, profiel, periode, vorm, opgeslagen}
 let berekend = null
@@ -48,9 +52,15 @@ let syncServer = null
 let syncTimer = null
 
 // ---------------- Hulpjes ----------------
-function toast(tekst, ms = 3500) {
+function toast(tekst, ms = 3500, actie = null) {
   const el = $('#toast')
   el.textContent = tekst
+  if (actie) {
+    const b = document.createElement('button')
+    b.textContent = actie.tekst
+    b.addEventListener('click', () => { el.hidden = true; actie.fn() })
+    el.append(b)
+  }
   el.hidden = false
   clearTimeout(toast.t)
   toast.t = setTimeout(() => (el.hidden = true), ms)
@@ -69,19 +79,39 @@ function gaNaarTab(t) {
   renderLinks()
 }
 
+const aantalOpgeslagen = () => Object.values(S.tochten).filter((t) => !t.weg).length
+const regioNaam = () => (regios.find((r) => r.id === S.apparaat.opties.regio) || regios[0])?.naam || ''
+const heeftVoorstellen = () => !!voorstellen?.tochten?.length
+
 function renderLinks() {
   const el = $('#links-inhoud')
   if (tab === 'plan') {
-    el.innerHTML = Sch.planFormulier({ opties: S.apparaat.opties, profiel: S.apparaat.profiel, regios, start: gekozenStart, bezig }) + Sch.voorstellenHtml(voorstellen)
+    const crit = Sch.criteriaHtml({ opties: S.apparaat.opties, profiel: S.apparaat.profiel, regioNaam: regioNaam(), start: gekozenStart })
+    if (bezig) el.innerHTML = crit + Sch.zoekenHtml(gekozenStart ? gekozenStart.naam : regioNaam())
+    else if (voorstellen && !formOpen) el.innerHTML = crit + Sch.voorstellenHtml(voorstellen, { actief: voorstelActief, maxUur: S.apparaat.opties.maxUurPerDag })
+    else el.innerHTML = Sch.planFormulier({ opties: S.apparaat.opties, profiel: S.apparaat.profiel, regios, start: gekozenStart, bezig, aantalVoorstellen: heeftVoorstellen() ? voorstellen.tochten.length : 0 })
   } else if (tab === 'tocht') {
-    el.innerHTML = Sch.tochtHtml({ naam: huidig?.naam, berekend, plan: huidig?.plan, opgeslagen: huidig?.opgeslagen, periode: huidig?.periode, actief, vorm: huidig?.vorm, terug })
+    el.innerHTML = Sch.tochtHtml({ naam: huidig?.naam, berekend, plan: huidig?.plan, opgeslagen: huidig?.opgeslagen, periode: huidig?.periode, actief, vorm: huidig?.vorm, terug, aantalVoorstellen: heeftVoorstellen() && huidig?.uitVoorstel != null ? voorstellen.tochten.length : 0, aantalOpgeslagen: aantalOpgeslagen() })
   } else {
-    const lijst = Object.values(S.tochten).filter((t) => !t.weg).map((t) => ({ id: t.id, naam: t.v.naam.w, huts: t.v.plan.w.huts.length, periode: t.v.periode?.w?.van })).sort((a, b) => a.naam.localeCompare(b.naam))
+    const lijst = Object.values(S.tochten).filter((t) => !t.weg).map((t) => ({ id: t.id, naam: t.v.naam.w, huts: t.v.plan.w.huts.length, periode: t.v.periode?.w?.van, vorm: t.v.vorm?.w })).sort((a, b) => a.naam.localeCompare(b.naam))
     el.innerHTML = `<h2>Mijn tochten</h2>${Sch.tochtenLijstHtml(lijst, vergelijkSet)}`
   }
   const teller = $('#tocht-teller')
   teller.hidden = !huidig
-  if (huidig) teller.textContent = String(huidig.plan.huts.length)
+  if (huidig) { teller.textContent = String(huidig.plan.huts.length + 1); teller.title = `${huidig.plan.huts.length + 1} dagen${huidig.opgeslagen ? '' : ', niet opgeslagen'}` }
+  // Het gekozen voorstel of de actieve dag in beeld houden
+  el.querySelector('.voorstel--actief, .blok--actief')?.scrollIntoView?.({ block: 'nearest' })
+  syncKaart()
+}
+
+/** Wat de kaart toont volgt de staat: voorstellen onder Plannen, anders de open tocht. */
+function syncKaart() {
+  if (!kaart) return
+  const metVoorstellen = tab === 'plan' && heeftVoorstellen() && !formOpen
+  kaart.tekenVoorstellen(metVoorstellen ? voorstellen.tochten : null, { actief: voorstelActief, licht: voorstelLicht })
+  kaart.tekenTocht(!metVoorstellen && berekend ? berekend : null, { actief: dagLicht ?? actief })
+  kaart.zetFocus(metVoorstellen || !!berekend)
+  $('#legenda').innerHTML = Sch.legendaHtml({ hutten: !!S.apparaat.lagen.hutten, ferrata: !!S.apparaat.lagen.ferrata, tocht: !metVoorstellen && !!berekend, voorstellen: metVoorstellen ? voorstellen.tochten.length : 0 })
 }
 
 function toonDetail(d) {
@@ -92,7 +122,57 @@ function toonDetail(d) {
   el.hidden = false
   $('#rechts-titel').textContent = d.titel
   $('#rechts-inhoud').innerHTML = d.html
+  $('#rechts').scrollTop = 0
+  // Bladeren tussen dagen (etappe) of nachten (hut in de tocht)
+  const nav = navigatie()
+  $('#rechts-nav').hidden = !nav
+  if (nav) {
+    $('#rechts-vorige').disabled = !nav.vorige
+    $('#rechts-volgende').disabled = !nav.volgende
+    $('#rechts-vorige').title = `Vorige ${nav.wat} (←)`
+    $('#rechts-volgende').title = `Volgende ${nav.wat} (→)`
+    $('#rechts-vorige').setAttribute('aria-label', `Vorige ${nav.wat}`)
+    $('#rechts-volgende').setAttribute('aria-label', `Volgende ${nav.wat}`)
+  }
   if (wasVerborgen) kaart?.ververs()
+}
+
+/** Op de telefoon ligt het detailvenster over de kaart: inzoomen op het deel dat zichtbaar blijft. */
+function vrijeKaart() {
+  const r = $('#rechts')
+  if (r.hidden || getComputedStyle(r).position !== 'fixed') return {}
+  const over = $('#midden').getBoundingClientRect().bottom - r.getBoundingClientRect().top
+  return over > 0 ? { paddingTopLeft: [24, 24], paddingBottomRight: [24, over + 24] } : {}
+}
+
+function navigatie() {
+  if (detail?.soort === 'etappe' && berekend) return { wat: 'dag', vorige: detail.i > 0, volgende: detail.i < berekend.etappes.length - 1 }
+  if (detail?.soort === 'hut' && huidig) {
+    const i = huidig.plan.huts.indexOf(detail.id)
+    if (i >= 0) return { wat: 'nacht', vorige: i > 0, volgende: i < huidig.plan.huts.length - 1 }
+  }
+  return null
+}
+
+/** ← en → (en de knoppen in de detailkop): vorige/volgende dag, nacht of voorstel. */
+function stap(r) {
+  if (detail?.soort === 'etappe' && berekend) {
+    const j = detail.i + r
+    if (j >= 0 && j < berekend.etappes.length) toonEtappe(j)
+    return
+  }
+  if (detail?.soort === 'hut' && huidig) {
+    const i = huidig.plan.huts.indexOf(detail.id)
+    const j = i + r
+    if (i >= 0 && j >= 0 && j < huidig.plan.huts.length) toonHut(huidig.plan.huts[j])
+    if (i >= 0) return
+  }
+  if (tab === 'plan' && heeftVoorstellen() && !formOpen) {
+    const n = voorstellen.tochten.length
+    toonVoorstel(voorstelActief == null ? (r > 0 ? 0 : n - 1) : (voorstelActief + r + n) % n)
+    return
+  }
+  if (tab === 'tocht' && berekend) toonEtappe(actief == null ? (r > 0 ? 0 : berekend.etappes.length - 1) : Math.max(0, Math.min(berekend.etappes.length - 1, actief + r)))
 }
 
 function open(titel, html) {
@@ -122,19 +202,35 @@ async function maakTochten() {
   const waar = regioKeuze === '_start' && gekozenStart ? { lon: gekozenStart.lon, lat: gekozenStart.lat } : { lon: regio.lon, lat: regio.lat, km: regio.km }
   bezig = true
   voorstellen = null
+  voorstelActief = null
+  voorstelLicht = null
+  formOpen = false
+  toonDetail(null)
   renderLinks()
   status('Tochten zoeken…')
   try {
     const opts = { ...o, periode: o.van ? { van: o.van, tot: plusDagen(o.van, o.dagen - 1) } : null }
     voorstellen = await rek.genereer({ waar, opts, profiel: p, startVast: regioKeuze === '_start' ? gekozenStart : null, graden: S.apparaat.graden })
-    if (voorstellen.bbox) kaart.passend(voorstellen.bbox)
+    const omvang = kaart.omvang(voorstellen.tochten.flatMap((t) => t.etappes.map((e) => e.lijn || [])))
+    if (omvang || voorstellen.bbox) kaart.passend(omvang || voorstellen.bbox)
   } catch (e) {
     console.error(e)
-    voorstellen = { fout: `Zoeken mislukt: ${e.message}` }
+    const netwerk = !navigator.onLine || /fetch|network|load|laden/i.test(e.message)
+    voorstellen = { fout: netwerk ? 'De kaartgegevens voor dit gebied konden niet laden. Ben je offline? Gebieden die je eerder opende, werken meestal ook zonder internet.' : `Er ging iets mis bij het doorrekenen (${e.message}).` }
   }
   bezig = false
   status('')
   renderLinks()
+  if (heeftVoorstellen()) $('#links-inhoud .voorstellen-kop h2')?.focus?.()
+}
+
+/** Voorstel in de lijst kiezen: uitklappen en op de kaart benadrukken (zonder de lijst te verlaten). */
+function toonVoorstel(i, { zoom = true } = {}) {
+  voorstelActief = i
+  renderLinks()
+  const t = voorstellen.tochten[i]
+  const omvang = kaart.omvang(t.etappes.map((e) => e.lijn || []))
+  if (zoom && omvang) kaart.passend(omvang)
 }
 
 const plusDagen = (iso, n) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
@@ -143,9 +239,13 @@ function kiesVoorstel(i) {
   const t = voorstellen.tochten[i]
   const regio = regios.find((r) => r.id === S.apparaat.opties.regio)
   const naam = `${regio && !gekozenStart ? regio.naam : t.plan.start?.naam || 'Tocht'} · ${t.etappes.length} dagen`
-  huidig = { id: null, naam, plan: schoonPlan(t.plan), profiel: { ...S.apparaat.profiel }, periode: { van: S.apparaat.opties.van }, vorm: t.vorm, opgeslagen: false }
+  huidig = { id: null, naam, plan: schoonPlan(t.plan), profiel: { ...S.apparaat.profiel }, periode: { van: S.apparaat.opties.van }, vorm: t.vorm, opgeslagen: false, uitVoorstel: i }
+  voorstelActief = i
   terug = null
   actief = null
+  berekend = null
+  sluitDialoog()
+  toonDetail(null)
   gaNaarTab('tocht')
   herbereken({ zoom: true })
 }
@@ -164,8 +264,8 @@ async function herbereken({ zoom = false } = {}) {
     r._landen = {}
     for (const e of r.etappes) if (e.naar?.hut) r._landen[e.naar.id] = D.hutMap.get(e.naar.id)?.land || 'ALLE'
     berekend = r
-    kaart.tekenTocht(r, { actief })
-    if (zoom && r.bbox) kaart.passend(r.bbox, { padding: [10, 10] })
+    const omvang = kaart.omvang(r.etappes.map((e) => e.lijn || []))
+    if (zoom && (omvang || r.bbox)) kaart.passend(omvang || r.bbox)
   } catch (e) {
     console.error(e)
     toast(`Uitrekenen mislukt: ${e.message}`)
@@ -176,13 +276,14 @@ async function herbereken({ zoom = false } = {}) {
 }
 
 function toonEtappe(i) {
+  if (tab !== 'tocht') gaNaarTab('tocht')
   actief = i
+  dagLicht = null
   const e = berekend.etappes[i]
-  kaart.tekenTocht(berekend, { actief: i })
-  toonDetail({ soort: 'etappe', i, titel: `Dag ${i + 1}: ${e.van?.naam || '?'} → ${e.naar?.naam || '?'}`, html: Sch.etappeHtml(e, i) })
+  toonDetail({ soort: 'etappe', i, titel: `Dag ${i + 1}: ${e.van?.naam || '?'} → ${e.naar?.naam || '?'}`, html: Sch.etappeHtml(e, i, { n: berekend.etappes.length, nacht: berekend.nachten[i] }) })
   if (e.lijn?.length) {
     const xs = e.lijn.map((q) => q[0]); const ys = e.lijn.map((q) => q[1])
-    kaart.passend([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)])
+    kaart.passend([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], vrijeKaart())
   }
   renderLinks()
 }
@@ -192,8 +293,39 @@ function toonHut(id) {
   if (!h) return
   const i = huidig?.plan.huts.indexOf(h.id) ?? -1
   const nacht = i >= 0 && berekend ? berekend.nachten[i] : null
-  toonDetail({ soort: 'hut', id: h.id, titel: h.naam, html: Sch.hutHtml(h, { boek: boekingInfo(h, boekLijst, D.index.gebouwd), nacht, inTocht: i >= 0 }) })
+  toonDetail({ soort: 'hut', id: h.id, titel: h.naam, html: Sch.hutHtml(h, { boek: boekingInfo(h, boekLijst, D.index.gebouwd), nacht, bewerk: huidig ? (i >= 0 ? { nacht: i } : bewerkOpties(h)) : null }) })
   kaart.markeer(h.lon, h.lat)
+}
+
+// ---------------- Plan aanpassen met een hut van de kaart ----------------
+const km = (a, b) => Math.hypot((a.lon - b.lon) * 111.32 * Math.cos((a.lat * Math.PI) / 180), (a.lat - b.lat) * 110.57)
+/** Waar een extra hut de kleinste omweg geeft, en welke nachten dichtbij liggen om te vervangen. */
+function bewerkOpties(h) {
+  const p = huidig.plan
+  const hutten = p.huts.map((id) => D.hutMap.get(id))
+  const reeks = [p.start, ...hutten, p.eind || p.start]
+  let invoeg = null
+  for (let k = 0; k + 1 < reeks.length; k++) {
+    const a = reeks[k]; const b = reeks[k + 1]
+    if (!a || !b) continue
+    const omweg = km(a, h) + km(h, b) - km(a, b)
+    if (!invoeg || omweg < invoeg.omweg) invoeg = { pos: k, omweg, tussen: `${a.naam || 'start'} en ${b.naam || 'eind'}` }
+  }
+  if (invoeg && invoeg.omweg > 40) invoeg = null // te ver weg om zinnig in te voegen
+  const vervang = hutten.map((x, i) => (x ? { i, naam: x.naam, km: km(x, h) } : null)).filter((x) => x && x.km <= 15).sort((a, b) => a.km - b.km).slice(0, 2)
+  return invoeg || vervang.length ? { invoeg, vervang } : null
+}
+
+/** Via-punten horen bij een etappe-nummer: bij een hut erbij of eraf schuiven ze mee, de geraakte etappes vervallen. */
+function verschuifVias(vias, pos, soort) {
+  const uit = {}
+  for (const [k, v] of Object.entries(vias || {})) {
+    const j = +k
+    if (soort === 'in') { if (j < pos) uit[j] = v; else if (j > pos) uit[j + 1] = v }
+    else if (soort === 'uit') { if (j < pos) uit[j] = v; else if (j > pos + 1) uit[j - 1] = v }
+    else if (j !== pos && j !== pos + 1) uit[j] = v
+  }
+  return uit
 }
 
 function toonFerrata(fid) {
@@ -220,10 +352,13 @@ function naarOpslag() {
 function vanOpslag(t) {
   return { id: t.id, naam: t.v.naam.w, plan: t.v.plan.w, profiel: t.v.profiel.w, periode: t.v.periode?.w || { van: null }, vorm: t.v.vorm?.w || 'lus', opgeslagen: true }
 }
-function wijzigPlan(fn) {
+function wijzigPlan(fn, melding = null) {
+  const vorig = structuredClone(huidig.plan)
   fn(huidig.plan)
-  if (huidig.opgeslagen) { const id = huidig.id; S.tochten[id].v.plan = register(huidig.plan); opslaan() }
+  const bewaarPlan = () => { if (huidig.opgeslagen) { S.tochten[huidig.id].v.plan = register(huidig.plan); opslaan() } }
+  bewaarPlan()
   herbereken()
+  if (melding) toast(melding, 7000, { tekst: 'Ongedaan maken', fn: () => { huidig.plan = vorig; bewaarPlan(); toonDetail(null); herbereken() } })
 }
 
 // ---------------- Boekingen, kosten, GPX, gids, terugweg ----------------
@@ -337,6 +472,11 @@ function meer() {
 // ---------------- Acties (klikken) ----------------
 const acties = {
   voorstel: (el) => kiesVoorstel(+el.dataset.i),
+  'voorstel-toon': (el) => toonVoorstel(+el.dataset.i),
+  'vergelijk-voorstellen': () => open('Voorstellen naast elkaar', Sch.vergelijkVoorstellenHtml(voorstellen.tochten)),
+  'wijzig-criteria': () => { formOpen = true; gaNaarTab('plan'); $('#plan-form select, #plan-form input')?.focus() },
+  'naar-voorstellen': () => { formOpen = false; toonDetail(null); gaNaarTab('plan') },
+  'opnieuw-zoeken': () => { formOpen = true; renderLinks(); maakTochten() },
   'start-wis': () => { gekozenStart = null; kaart.markeer(null); renderLinks() },
   etappe: (el) => toonEtappe(+el.dataset.i),
   hut: (el) => toonHut(el.dataset.id),
@@ -361,13 +501,28 @@ const acties = {
     wijzigPlan((p) => { p.vias = { ...(p.vias || {}), [i]: [[+m[0].toFixed(5), +m[1].toFixed(5)]] } })
     if (alt.soort === 'ferrata') toast('Wandelvariant gekozen. Let op: de rest van de etappe kan nog over een andere ferrata lopen.')
   },
-  'hut-in': () => {
+  'hut-in': (el) => {
     if (!huidig) { toast('Maak of open eerst een tocht.'); return }
     const id = detail.id
-    wijzigPlan((p) => { if (!p.huts.includes(id)) p.huts.push(id) })
+    const pos = Math.min(+(el.dataset.pos ?? huidig.plan.huts.length), huidig.plan.huts.length)
+    const naam = D.hutMap.get(id)?.naam || 'Hut'
+    wijzigPlan((p) => { if (!p.huts.includes(id)) { p.huts.splice(pos, 0, id); p.vias = verschuifVias(p.vias, pos, 'in') } }, `${naam} toegevoegd als nacht ${pos + 1}.`)
+    toonHut(id)
   },
-  'hut-uit': () => { const id = detail.id; wijzigPlan((p) => { p.huts = p.huts.filter((h) => h !== id) }); toonDetail(null) },
-  open: (el) => { huidig = vanOpslag(S.tochten[el.dataset.id]); S.apparaat.actieveTocht = huidig.id; opslaan(); terug = null; actief = null; gaNaarTab('tocht'); herbereken({ zoom: true }) },
+  'hut-vervang': (el) => {
+    const id = detail.id
+    const i = +el.dataset.i
+    const oud = D.hutMap.get(huidig.plan.huts[i])?.naam || 'de hut'
+    wijzigPlan((p) => { p.huts[i] = id; p.vias = verschuifVias(p.vias, i, 'vervang') }, `Nacht ${i + 1}: ${oud} vervangen door ${D.hutMap.get(id)?.naam || 'de nieuwe hut'}.`)
+    toonHut(id)
+  },
+  'hut-uit': () => {
+    const id = detail.id
+    const pos = huidig.plan.huts.indexOf(id)
+    wijzigPlan((p) => { p.huts = p.huts.filter((h) => h !== id); p.vias = verschuifVias(p.vias, pos, 'uit') }, `${D.hutMap.get(id)?.naam || 'Hut'} uit de tocht gehaald.`)
+    toonDetail(null)
+  },
+  open: (el) => { huidig = vanOpslag(S.tochten[el.dataset.id]); S.apparaat.actieveTocht = huidig.id; opslaan(); terug = null; actief = null; berekend = null; toonDetail(null); gaNaarTab('tocht'); herbereken({ zoom: true }) },
   wis: (el) => { if (!confirm('Deze tocht verwijderen?')) return; const id = el.dataset.id; S.tochten[id] = { id, gemaakt: S.tochten[id].gemaakt, door: S.tochten[id].door, weg: nu() }; vergelijkSet.delete(id); if (huidig?.id === id) { huidig = null; berekend = null; kaart.tekenTocht(null) } opslaan(); renderLinks() },
   vergelijk: () => vergelijk(),
   'sync-start': () => {
@@ -391,11 +546,23 @@ document.addEventListener('click', (ev) => {
   const t = ev.target.closest('[data-tab]')
   if (t) gaNaarTab(t.dataset.tab)
 })
+// Muis boven een voorstel of dag: die op de kaart benadrukken (alleen bij een muis; aanraken klikt gewoon)
+$('#links').addEventListener('mouseover', (ev) => {
+  const el = ev.target.closest('[data-licht]')
+  const k = el?.dataset.licht || null
+  const v = k?.[0] === 'v' ? +k.slice(1) : null
+  const d = k?.[0] === 'd' ? +k.slice(1) : null
+  if (v === voorstelLicht && d === dagLicht) return
+  voorstelLicht = v
+  dagLicht = d
+  syncKaart()
+})
+$('#links').addEventListener('mouseleave', () => { if (voorstelLicht != null || dagLicht != null) { voorstelLicht = null; dagLicht = null; syncKaart() } })
 document.addEventListener('submit', (ev) => { if (ev.target.id === 'plan-form') { ev.preventDefault(); maakTochten() } })
 document.addEventListener('change', async (ev) => {
   const el = ev.target
   if (el.closest('#plan-form') && el.name === 'modus') { const sel = $('#plan-form [name=maxFerrata]'); sel.disabled = el.value === 'wandel' }
-  else if (el.dataset.laag) { S.apparaat.lagen[el.dataset.laag] = el.checked; opslaan(); kaart.zetLagen(S.apparaat.lagen, netwerkProfiel(S.apparaat.profiel)) }
+  else if (el.dataset.laag) { S.apparaat.lagen[el.dataset.laag] = el.checked; opslaan(); kaart.zetLagen(S.apparaat.lagen, netwerkProfiel(S.apparaat.profiel)); syncKaart() }
   else if (el.dataset.basis !== undefined && el.tagName === 'SELECT') { S.apparaat.basis = el.value; opslaan(); kaart.zetBasis(el.value) }
   else if (el.dataset.actie === 'kies-vergelijk') { if (el.checked) { if (vergelijkSet.size >= 3) { el.checked = false; toast('Maximaal 3 tochten.'); return } vergelijkSet.add(el.dataset.id) } else vergelijkSet.delete(el.dataset.id); renderLinks() }
   else if (el.closest('#kosten-form')) { const f = new FormData($('#kosten-form')); S.apparaat.kosten = { lid: !!f.get('lid'), personen: Math.max(1, +f.get('personen') || 2) }; opslaan(); open('Kosten per persoon', Sch.kostenHtml(kosten(), S.apparaat.kosten)) }
@@ -422,10 +589,21 @@ document.addEventListener('change', async (ev) => {
     } catch (e) { toast(`Inlezen mislukt: ${e.message}`) }
   }
 })
-$('#rechts-dicht').addEventListener('click', () => { toonDetail(null); actief = null; if (berekend) kaart.tekenTocht(berekend, { actief: null }); renderLinks() })
+const sluitDetail = () => { toonDetail(null); actief = null; renderLinks() }
+$('#rechts-dicht').addEventListener('click', sluitDetail)
+$('#rechts-vorige').addEventListener('click', () => stap(-1))
+$('#rechts-volgende').addEventListener('click', () => stap(1))
 $('#dialoog-dicht').addEventListener('click', sluitDialoog)
 $('#dialoog').addEventListener('click', (ev) => { if (ev.target.id === 'dialoog') sluitDialoog() })
-document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { if (!$('#dialoog').hidden) sluitDialoog(); else toonDetail(null) } })
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape') { if (!$('#dialoog').hidden) sluitDialoog(); else if (!$('#lagen').hidden) $('#lagen-knop').click(); else if (detail) sluitDetail(); return }
+  // Sneltoetsen alleen als je niet aan het typen bent en er geen venster open is
+  const doel = ev.target
+  if (ev.altKey || ev.ctrlKey || ev.metaKey || !$('#dialoog').hidden) return
+  if (doel.closest?.('input, select, textarea, [contenteditable], .leaflet-container')) return
+  if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') { ev.preventDefault(); stap(ev.key === 'ArrowRight' ? 1 : -1) }
+  else if (/^[1-9]$/.test(ev.key) && berekend && +ev.key <= berekend.etappes.length && (tab === 'tocht' || detail?.soort === 'etappe')) toonEtappe(+ev.key - 1)
+})
 $('#meer-knop').addEventListener('click', () => meer())
 $('#lagen-knop').addEventListener('click', () => {
   const p = $('#lagen')
@@ -454,18 +632,20 @@ async function start() {
     onHut: (id) => toonHut(id),
     onFerrata: (fid) => toonFerrata(fid),
     onEtappe: (i) => toonEtappe(i),
+    onVoorstel: (i) => toonVoorstel(i, { zoom: false }),
     onLift: (id) => { const l = D.liftMap.get(id); if (l) toonDetail({ soort: 'lift', titel: l.naam || 'Lift', html: `<dl class="feiten"><dt>Soort</dt><dd>${Sch.esc(l.soort)}</dd><dt>Dal → berg</dt><dd>${l.hoogteDal ?? '?'} → ${l.hoogteBerg ?? '?'} m</dd><dt>Ritduur</dt><dd>${l.duurMin} min ${l.bron?.duurMin === 'osm' ? '' : '(schatting uit de lengte)'}</dd><dt>Zomerbedrijf</dt><dd>onbekend: kijk op de website van de lift</dd></dl>${l.web ? `<a class="knop knop--klein" href="${Sch.esc(l.web)}" target="_blank" rel="noopener">Website (tijden en prijzen)</a>` : `<a class="knop knop--klein knop--rand" target="_blank" rel="noopener" href="https://duckduckgo.com/?q=${encodeURIComponent(`${l.naam || ''} seilbahn sommer`)}">Zoek tijden en prijzen</a>`}<p class="bron">OpenStreetMap</p>` }) },
     onEten: (e) => toonDetail({ soort: 'eten', titel: e.naam, html: `<p class="klein">${Sch.esc(e.reden || 'Eetgelegenheid')}</p><dl class="feiten"><dt>Hoogte</dt><dd>${e.hoogte ?? '?'} m</dd><dt>Open</dt><dd>${Sch.esc(e.opening || 'onbekend')}</dd></dl>${e.contact?.web ? `<a href="${Sch.esc(e.contact.web)}" target="_blank" rel="noopener">Website</a>` : ''}<p class="bron">OpenStreetMap</p>` }),
     onTop: (t) => toonDetail({ soort: 'top', titel: `▲ ${t.naam}`, html: `<p>${t.hoogte ? `${t.hoogte} m` : ''}</p><p class="klein">Toppen als doel per etappe of vanuit een hut staan bij de tocht.</p><p class="bron">OpenStreetMap</p>` }),
     onToegang: (t) => toonDetail({ soort: 'toegang', titel: t.naam || (t.bij ? `Parkeerplaats bij ${t.bij}` : 'Toegangspunt'), html: `<p class="klein">${t.soort === 'ov' ? 'Ov-halte' : t.soort === 'lift' ? 'Dalstation lift' : 'Parkeerplaats'}${t.capaciteit ? ` · ${t.capaciteit} plekken` : ''}${t.kosten ? ` · ${t.kosten}` : ''}</p><button class="knop knop--klein" data-actie="toegang-start" data-id="${Sch.esc(t.id)}">Start hier een tocht</button>`, t }),
     onKaartKlik: (lon, lat) => {
-      if (tab !== 'plan') return
+      if (tab !== 'plan' || bezig) return
       gekozenStart = { type: 'punt', naam: `punt ${lat.toFixed(3)}, ${lon.toFixed(3)}`, lon, lat }
+      formOpen = true
       kaart.markeer(lon, lat, 'Startpunt')
       renderLinks()
     },
   })
-  acties['toegang-start'] = () => { const t = detail.t; gekozenStart = { type: 'toegang', id: t.id, naam: t.naam || (t.bij ? `Parkeerplaats bij ${t.bij}` : 'Startpunt'), soort: t.soort, lon: t.lon, lat: t.lat, g: t.g }; gaNaarTab('plan'); kaart.markeer(t.lon, t.lat, 'Startpunt') }
+  acties['toegang-start'] = () => { const t = detail.t; gekozenStart = { type: 'toegang', id: t.id, naam: t.naam || (t.bij ? `Parkeerplaats bij ${t.bij}` : 'Startpunt'), soort: t.soort, lon: t.lon, lat: t.lat, g: t.g }; formOpen = true; gaNaarTab('plan'); kaart.markeer(t.lon, t.lat, 'Startpunt') }
   kaart.zetBasis(S.apparaat.basis)
   kaart.zetLagen(S.apparaat.lagen, netwerkProfiel(S.apparaat.profiel))
   kaart.zetData(D)
@@ -488,7 +668,7 @@ async function start() {
     S.apparaat.seenVersion = String(APP_VERSION)
     opslaan()
   }
-  window.__huttenkaart = { S, rek, acties, gaNaarTab, get huidig() { return huidig }, get berekend() { return berekend }, get voorstellen() { return voorstellen }, get D() { return D }, kaart, toonHut, toonEtappe, toonFerrata, tijdTekst }
+  window.__huttenkaart = { S, rek, acties, gaNaarTab, get huidig() { return huidig }, get berekend() { return berekend }, get voorstellen() { return voorstellen }, get voorstelActief() { return voorstelActief }, get detail() { return detail }, get D() { return D }, kaart, toonHut, toonEtappe, toonFerrata, tijdTekst }
   document.body.dataset.klaar = '1'
 }
 

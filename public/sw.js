@@ -1,7 +1,7 @@
 // Network-first (afspraak van Tarapp): altijd de nieuwste versie ophalen als er internet is,
 // en offline terugvallen op de cache. Bij een release: CACHE ophogen, samen met APP_VERSION in
 // js/versie.js (tests/versie.test.mjs bewaakt dat).
-const CACHE = 'huttenkaart-v3'
+const CACHE = 'huttenkaart-v4'
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'js/app.js', 'js/versie.js', 'js/updates.js', 'js/store.js', 'js/validate.js', 'js/merge.js', 'js/sync.js',

@@ -1,9 +1,10 @@
 // Release-ritueel (zoals Tarapp): bij elke release APP_VERSION ophogen, `CACHE` in sw.js
 // naar `huttenkaart-v<APP_VERSION>` zetten en bovenaan CHANGELOG een regel toevoegen.
 // tests/versie.test.mjs bewaakt dat ze gelijk zijn.
-export const APP_VERSION = 3
+export const APP_VERSION = 4
 
 export const CHANGELOG = [
+  { v: 4, tekst: 'Plannen gaat sneller: de voorstellen staan naast elkaar op de kaart, elk in een eigen kleur. Klik of blader met ← → om ze te bekijken, of zet ze in een tabel naast elkaar. Bij een tocht blader je met ← → of 1–9 door de dagen, ga je van een etappe naar de hut van die nacht, en vervang je een nacht door een hut die je op de kaart aanklikt (met ongedaan maken). Ook betere routes: eenrichtings-ferrata\'s, gezekerde paden (graad 0) en nauwkeuriger hoogtemeters. 🗺️' },
   { v: 3, tekst: 'Grote vernieuwing: de hele Alpen, een pc-indeling (dagplanning links, kaart midden, details rechts) en een tochtgenerator zoals Mountain Beat: beste startpunten, ferrata\'s als doorgang of extra, lunchstops, liften, toppen, sneeuw- en gletsjeradvies, terugweg met ov, boekingslijst, kosten, GPX en een PDF-reisgids. 🏔️' },
   { v: 2, tekst: 'Tik een via ferrata op de kaart aan en stel zelf in welke graad hij heeft. Handig als OpenStreetMap geen graad kent; de graad telt mee in netwerk, routes en tochtvoorstellen. 🧗' },
   { v: 1, tekst: 'Eerste versie: kaart met via ferrata\'s en bergpaden, huttennetwerk, tochtgenerator, etappes met hoogteprofiel en GPX, voor Rosengarten en Dachstein. 🏔️' },

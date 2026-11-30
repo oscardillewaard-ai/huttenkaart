@@ -45,12 +45,17 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 8.5 4.5L12 13 3.5 8.5z"/><path d="m3.5 12.5 8.5 4.5 8.5-4.5M3.5 16.5 12 21l8.5-4.5"/></svg>
         </button>
         <div id="kaart-tip" class="kaart-tip" hidden></div>
+        <div id="legenda" class="kaart-legenda" aria-label="Legenda"></div>
       </main>
 
       <aside id="rechts" aria-label="Details" hidden>
         <div class="rechts-kop">
           <h2 id="rechts-titel" tabindex="-1"></h2>
-          <button class="knop knop--ghost knop--icoon" id="rechts-dicht" aria-label="Details sluiten">✕</button>
+          <div class="rechts-nav" id="rechts-nav" hidden>
+            <button class="knop knop--ghost knop--icoon" id="rechts-vorige" aria-label="Vorige">‹</button>
+            <button class="knop knop--ghost knop--icoon" id="rechts-volgende" aria-label="Volgende">›</button>
+          </div>
+          <button class="knop knop--ghost knop--icoon" id="rechts-dicht" aria-label="Details sluiten" title="Sluiten (Esc)">✕</button>
         </div>
         <div id="rechts-inhoud"></div>
       </aside>

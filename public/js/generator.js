@@ -11,11 +11,11 @@
 //     dezelfde hutten). Lineair: eindigen bij een ander toegangspunt (terugweg rekent de app apart uit).
 import { dijkstra, kostenVoor, padNaar } from './graaf.js'
 import { ferrataTrajecten } from './ontdek.js'
-import { padStats, routeVia } from './etappe.js'
+import { padLijn, padStats, routeVia } from './etappe.js'
 import { tijdTekst } from './tijd.js'
 import { ferrataLabel } from './graad.js'
 import { openInPeriode } from './seizoen.js'
-import { afstand } from './geo.js'
+import { afstand, vereenvoudig } from './geo.js'
 
 export const STANDAARD_OPTIES = Object.freeze({
   dagen: 5,
@@ -352,7 +352,9 @@ function opmaken(g, b, o, p) {
     },
     vorm: o.vorm,
     hutNamen: b.huts.map((h) => h.naam),
-    etappes: b.etappes.map((e, i) => ({ soort: e.soort || 'normaal', van: i === 0 ? b.start.naam || soortNaam(b.start) : b.huts[i - 1].naam, naar: i < b.huts.length ? b.huts[i].naam : b.eind?.naam || soortNaam(b.eind || {}), stats: e.s })),
+    // Lijn per etappe (vereenvoudigd tot ~25 m) om de voorstellen naast elkaar op de kaart te tekenen
+    etappes: b.etappes.map((e, i) => ({ soort: e.soort || 'normaal', van: i === 0 ? b.start.naam || soortNaam(b.start) : b.huts[i - 1].naam, naar: i < b.huts.length ? b.huts[i].naam : b.eind?.naam || soortNaam(b.eind || {}), stats: e.s, lijn: e.codes?.length ? vereenvoudig(padLijn(g, e.codes), 25).map((q) => [+q[0].toFixed(5), +q[1].toFixed(5)]) : [] })),
+    hutPunten: b.huts.map((h) => [h.lon, h.lat]),
     totaal,
     score: Math.round(b.score),
     redenen,

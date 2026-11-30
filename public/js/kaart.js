@@ -1,6 +1,6 @@
 // De kaart (Leaflet, zelf gehost) met alle lagen voor de hele Alpen. Dit bestand tekent alleen; data komt via
 // callbacks (tegels, punten, netwerk) en rekenen gebeurt in de worker.
-import { ferrataKleur, sacKleur, WEG_KLEUR } from './kleuren.js'
+import { ferrataKleur, sacKleur, WEG_KLEUR, HUT_KLEUR, VOORSTEL_KLEUR } from './kleuren.js'
 import { F_ONBEKEND, rangVanCode, ferrataLabel } from './graad.js'
 import { tegelsIn } from './tegels.js'
 
@@ -15,7 +15,7 @@ const WMT = { url: 'https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', op
 // Vanaf welke zoom een laag zichtbaar is (lager = te druk of te veel data)
 const ZOOM = { hutten: 7, ferrataPunten: 8, ferrataLijnen: 12, paden: 13, eten: 12, toppen: 11, liften: 10, ov: 12, parkeren: 13, gletsjers: 10, netwerk: 9 }
 
-export const HUT_KLEUR = { club: '#24543e', prive: '#c0793a', onbemand: '#7b6a9a', eten: '#d08a1e' }
+export { HUT_KLEUR, VOORSTEL_KLEUR }
 const hutKleur = (h) => (!h.bemand ? HUT_KLEUR.onbemand : ['prive', 'anders', 'gemeente', null, undefined].includes(h.club) ? HUT_KLEUR.prive : HUT_KLEUR.club)
 const esc = (s) => String(s ?? '').replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c])
 
@@ -54,7 +54,8 @@ export function maakKaart(el, cb) {
   map.attributionControl.setPrefix(false)
   const canvas = L.canvas({ padding: 0.3, tolerance: 6 })
   const groep = {}
-  for (const k of ['gletsjers', 'paden', 'netwerk', 'ferrata', 'liften', 'toppen', 'parkeren', 'ov', 'eten', 'hutten', 'tochtAlt', 'tocht', 'tochtPunten', 'markering']) groep[k] = L.layerGroup().addTo(map)
+  for (const k of ['gletsjers', 'paden', 'netwerk', 'ferrata', 'liften', 'toppen', 'parkeren', 'ov', 'eten', 'hutten', 'voorstellen', 'tochtAlt', 'tocht', 'tochtPunten', 'markering']) groep[k] = L.layerGroup().addTo(map)
+  let focus = false // tocht of voorstellen in beeld: overige hutten gedimd, zodat de route opvalt
   let lagen = {}
   let basisLaag = null
   let wmtLaag = null
@@ -75,7 +76,7 @@ export function maakKaart(el, cb) {
     const b = map.getBounds().pad(0.2)
     for (const h of data.hutten) {
       if (!b.contains([h.lat, h.lon])) continue
-      const m = L.circleMarker([h.lat, h.lon], { renderer: canvas, radius: map.getZoom() >= 11 ? 6 : 4, color: '#fff', weight: 1.5, fillColor: hutKleur(h), fillOpacity: 1 })
+      const m = L.circleMarker([h.lat, h.lon], { renderer: canvas, radius: (map.getZoom() >= 11 ? 6 : 4) - (focus ? 1 : 0), color: '#fff', weight: focus ? 1 : 1.5, opacity: focus ? 0.6 : 1, fillColor: hutKleur(h), fillOpacity: focus ? 0.5 : 1 })
       m.bindTooltip(`${esc(h.naam)}${h.hoogte ? ` · ${h.hoogte} m` : ''}`, { direction: 'top', offset: [0, -4] })
       m.on('click', (ev) => { L.DomEvent.stopPropagation(ev); cb.onHut?.(h.id) })
       m.addTo(groep.hutten)
@@ -86,7 +87,11 @@ export function maakKaart(el, cb) {
     const b = map.getBounds().pad(0.2)
     for (const f of data.ferratas) {
       if (!f.instap || !b.contains([f.instap[1], f.instap[0]])) continue
-      const m = L.circleMarker([f.instap[1], f.instap[0]], { renderer: canvas, radius: 5, color: '#fff', weight: 1.5, fillColor: ferrataKleur(f.rang), fillOpacity: 1 })
+      // Driehoek in plaats van rondje: anders lijkt een ferrata (oranje/rood) op een particuliere hut
+      const [lon, lat] = f.instap
+      const dx = 6.5 * (360 / (256 * 2 ** map.getZoom()))
+      const dy = dx * Math.cos((lat * Math.PI) / 180)
+      const m = L.polygon([[lat + dy, lon], [lat - dy * 0.7, lon - dx * 0.95], [lat - dy * 0.7, lon + dx * 0.95]], { renderer: canvas, color: '#fff', weight: 1.5, opacity: focus ? 0.6 : 1, fillColor: ferrataKleur(f.rang), fillOpacity: focus ? 0.5 : 1 })
       m.bindTooltip(`${esc(f.naam || 'Via ferrata')} · ${ferrataLabel(f.rang)}`, { direction: 'top' })
       m.on('click', (ev) => { L.DomEvent.stopPropagation(ev); cb.onFerrata?.(f.i) })
       m.addTo(groep.ferrata)
@@ -129,12 +134,12 @@ export function maakKaart(el, cb) {
       if (paden) for (const p of d.paden) {
         if (p.k >= 3 && p.k <= 5) continue
         if (!inBeeld(p.ll)) continue
-        L.polyline(p.ll, { renderer: canvas, color: p.k === 7 ? '#1f6f8b' : p.gl > 25 ? '#5aa9d6' : sacKleur(p.sac), weight: p.sac >= 3 ? 2.6 : 2, opacity: 0.85, dashArray: p.k === 2 || p.k === 6 ? '2 3' : !p.sac ? '4 3' : null, interactive: false }).addTo(groep.paden)
+        L.polyline(p.ll, { renderer: canvas, color: p.k === 7 ? '#1f6f8b' : p.gl > 25 ? '#5aa9d6' : sacKleur(p.sac), weight: p.sac >= 3 ? 2.6 : 2, opacity: focus ? 0.35 : 0.85, dashArray: p.k === 2 || p.k === 6 ? '2 3' : !p.sac ? '4 3' : null, interactive: false }).addTo(groep.paden)
       }
       if (ferrataLijnen) for (const f of d.ferrata) {
         if (!inBeeld(f.ll)) continue
-        L.polyline(f.ll, { renderer: canvas, color: '#fff', weight: 7, opacity: 0.9, interactive: false }).addTo(groep.ferrata)
-        const lijn = L.polyline(f.ll, { renderer: canvas, color: ferrataKleur(f.rang), weight: 4.5 })
+        if (!focus) L.polyline(f.ll, { renderer: canvas, color: '#fff', weight: 7, opacity: 0.9, interactive: false }).addTo(groep.ferrata)
+        const lijn = L.polyline(f.ll, { renderer: canvas, color: ferrataKleur(f.rang), weight: focus ? 3 : 4.5, opacity: focus ? 0.5 : 1 })
         lijn.bindTooltip(`${esc(f.naam || 'Via ferrata')} · ${ferrataLabel(f.rang)}`, { sticky: true })
         lijn.on('click', (ev) => { L.DomEvent.stopPropagation(ev); if (f.fid >= 0) cb.onFerrata?.(f.fid) })
         lijn.addTo(groep.ferrata)
@@ -207,6 +212,45 @@ export function maakKaart(el, cb) {
     })
   }
 
+  // ---- Voorstellen (meerdere tochten tegelijk, elk een eigen kleur en nummer) ----
+  function tekenVoorstellen(lijst, { actief = null, licht = null } = {}) {
+    groep.voorstellen.clearLayers()
+    if (!lijst?.length) return
+    const nadruk = licht ?? actief
+    const volgorde = lijst.map((t, i) => i).sort((a, b) => (a === nadruk) - (b === nadruk)) // de gekozene bovenop
+    for (const i of volgorde) {
+      const t = lijst[i]
+      const kleur = VOORSTEL_KLEUR[i % VOORSTEL_KLEUR.length]
+      const op = nadruk == null || nadruk === i
+      for (const e of t.etappes) {
+        if (!e.lijn?.length) continue
+        const ll = e.lijn.map((q) => [q[1], q[0]])
+        if (op) L.polyline(ll, { color: '#fff', weight: nadruk === i ? 9 : 6, opacity: 0.85, interactive: false }).addTo(groep.voorstellen)
+        L.polyline(ll, { color: kleur, weight: nadruk === i ? 5 : op ? 3.5 : 2.5, opacity: op ? 1 : 0.4 })
+          .bindTooltip(`Voorstel ${i + 1}: ${esc(t.plan.start?.naam || '')}`, { sticky: true })
+          .on('click', (ev) => { L.DomEvent.stopPropagation(ev); cb.onVoorstel?.(i) })
+          .addTo(groep.voorstellen)
+      }
+      // Nummer bij de eerste hut; bij de gekozene ook de nachten genummerd
+      const p0 = t.hutPunten?.[0]
+      if (p0) L.marker([p0[1], p0[0]], { icon: L.divIcon({ className: '', html: `<div class="voorstel-pin" style="background:${kleur}">${i + 1}</div>`, iconSize: [22, 22], iconAnchor: [11, 11] }), opacity: op ? 1 : 0.6, zIndexOffset: nadruk === i ? 500 : 0 })
+        .bindTooltip(`Voorstel ${i + 1}`).on('click', () => cb.onVoorstel?.(i)).addTo(groep.voorstellen)
+      if (nadruk === i) {
+        t.hutPunten.forEach((q, n) => {
+          if (n === 0) return
+          L.circleMarker([q[1], q[0]], { radius: 5, color: '#fff', weight: 2, fillColor: kleur, fillOpacity: 1 }).bindTooltip(`Nacht ${n + 1}: ${esc(t.hutNamen?.[n] || '')}`).addTo(groep.voorstellen)
+        })
+        const s = t.plan.start
+        if (s) L.marker([s.lat, s.lon], { icon: L.divIcon({ className: '', html: '<div class="start-pin">Start</div>', iconSize: [44, 22], iconAnchor: [22, 11] }) }).addTo(groep.voorstellen)
+      }
+    }
+  }
+  const omvang = (lijsten) => {
+    let w = Infinity; let z = Infinity; let o = -Infinity; let n = -Infinity
+    for (const l of lijsten) for (const q of l) { w = Math.min(w, q[0]); z = Math.min(z, q[1]); o = Math.max(o, q[0]); n = Math.max(n, q[1]) }
+    return Number.isFinite(w) ? [w, z, o, n] : null
+  }
+
   function markeer(lon, lat, tekst) {
     groep.markering.clearLayers()
     if (lon == null) return
@@ -226,6 +270,9 @@ export function maakKaart(el, cb) {
       alles()
     },
     tekenTocht,
+    tekenVoorstellen,
+    omvang,
+    zetFocus(aan) { if (focus !== !!aan) { focus = !!aan; alles() } },
     markeer,
     passend(bbox, opties = {}) { map.fitBounds([[bbox[1], bbox[0]], [bbox[3], bbox[2]]], { padding: [30, 30], ...opties }) },
     vlieg(lon, lat, z = 13) { map.setView([lat, lon], z) },
