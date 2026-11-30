@@ -7,6 +7,7 @@ import { boekingInfo, tijdlijn } from '../public/js/boeking.js'
 import { kostenRaming } from '../public/js/kosten.js'
 import { plandatum, taxiIndicatie, ovReis } from '../public/js/terugweg.js'
 import { knoopSleutel, tegelsIn, voegTegelsSamen } from '../public/js/tegels.js'
+import { tileId } from '../tools/alpen/pmtiles.mjs'
 
 const hut = (naam, tags = {}) => ({ soort: 'hut', tags: { tourism: 'alpine_hut', name: naam, ...tags } })
 
@@ -116,4 +117,10 @@ test('tegels: namen in een bbox en exacte knoopsleutels; samenvoegen deelt knope
   const s = voegTegelsSamen([t(115000000, 'a'), t(115001000, 'b')])
   assert.equal(s.nx.length, 3, 'de gedeelde knoop telt één keer')
   assert.equal(s.E.a.length, 2)
+})
+
+test('PMTiles-tegelnummers volgen de Hilbert-curve uit de v3-specificatie', () => {
+  assert.equal(tileId(0, 0, 0), 0)
+  assert.deepEqual([[0, 0], [0, 1], [1, 1], [1, 0]].map(([x, y]) => tileId(1, x, y)), [1, 2, 3, 4])
+  assert.equal(tileId(2, 0, 0), 5)
 })
