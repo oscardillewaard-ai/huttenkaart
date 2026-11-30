@@ -167,14 +167,19 @@ export const STANDAARD_PROFIEL = Object.freeze({
   gletsjer: false, // gletsjeroversteken toestaan (vergt ervaring en uitrusting)
   gezekerd: true, // gezekerde passages (OSM via_ferrata_scale=0: kabel als leuning, geen klettersteigset) mogen, vanaf T3
   wegen: true, // over wegen mag, tegen een kleine straf
+  asfaltMijden: false, // wegen zo veel mogelijk mijden: ze tellen 3× (drukke 5×) zo zwaar; alleen als het niet anders kan
   liften: false, // kabelbanen/stoeltjesliften gebruiken (zomerbedrijf altijd zelf controleren)
   ferrataVoorkeur: 0.75, // < 1: ferrata-stukken tellen "korter" mee, zodat de router ze eerder kiest
+  // Bij 'combi': 'nodig' (alleen als het niet anders kan), 'onderweg' (mag, geen omweg) of '1'/'2'/'3' (minstens zoveel
+  // ferrata-dagen, omweg mag)
+  ferrataKeuze: '1',
+  toppen: '0', // toppen als omweg in de tocht: '0'…'3' of 'max' (waar het in de dag past)
   tempo: 1,
 })
 
 const onbekendStand = (p) => (p.onbekendFerrata === true ? 'ja' : p.onbekendFerrata === false || p.onbekendFerrata == null ? 'nee' : p.onbekendFerrata)
 
-export const profielSleutel = (p) => JSON.stringify([p.modus, p.maxFerrata, p.maxSac, onbekendStand(p), !!p.gletsjer, p.wegen, !!p.liften, p.gezekerd !== false, p.ferrataVoorkeur, p.tempo])
+export const profielSleutel = (p) => JSON.stringify([p.modus, p.maxFerrata, p.maxSac, onbekendStand(p), !!p.gletsjer, p.wegen, !!p.asfaltMijden, !!p.liften, p.gezekerd !== false, p.ferrataVoorkeur, p.tempo])
 
 /** Een 'ferrata' met graad 0 is in OSM een gezekerd wandelpad (kabels als leuning, geen klettersteigset nodig). */
 export const isGezekerd = (g, e) => g.E.f[e] === 1 || g.E.f[e] === 2 // graad 0 of 0+
@@ -245,7 +250,8 @@ export function kostenVoor(g, p) {
       continue
     }
     const kl = g.E.k[e]
-    const straf = g.E.f[e] ? p.ferrataVoorkeur : kl === 4 ? 1.6 : kl === 3 ? 1.15 : kl === 2 ? 1.1 : 1
+    const weg = kl >= 3 && kl <= 5
+    const straf = g.E.f[e] ? p.ferrataVoorkeur : p.asfaltMijden && weg ? (kl === 4 ? 5 : 3) : kl === 4 ? 1.6 : kl === 3 ? 1.15 : kl === 2 ? 1.1 : 1
     // Eenrichting (bijv. een klettersteig die alleen omhoog mag): de andere richting is verboden.
     const ow = g.E.ow ? g.E.ow[e] : 0
     k[e * 2] = ow === -1 ? Infinity : boogUren(g, e * 2, p) * straf

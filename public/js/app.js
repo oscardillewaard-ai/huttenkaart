@@ -188,7 +188,7 @@ function leesFormulier() {
   const g = (k) => f.get(k)
   const o = schoonOpties({ ...S.apparaat.opties, dagen: +g('dagen'), maxUurPerDag: +g('maxUurPerDag'), maxHmPerDag: +g('maxHmPerDag'), maxHoogte: +g('maxHoogte'), vorm: g('vorm'), onbemand: !!g('onbemand'), van: g('van') || null, regio: g('regio') === '_start' ? S.apparaat.opties.regio : g('regio') })
   const modus = g('modus')
-  const p = schoonProfiel({ ...S.apparaat.profiel, modus, maxFerrata: modus === 'wandel' ? null : +(g('maxFerrata') ?? 3), maxSac: +g('maxSac'), liften: !!g('liften'), gletsjer: !!g('gletsjer'), gezekerd: !!g('gezekerd'), onbekendFerrata: g('onbekendFerrata') || 'nee', tempo: +g('tempo') || 1 })
+  const p = schoonProfiel({ ...S.apparaat.profiel, modus, maxFerrata: modus === 'wandel' ? null : +(g('maxFerrata') ?? 3), maxSac: +g('maxSac'), liften: !!g('liften'), gletsjer: !!g('gletsjer'), asfaltMijden: !!g('asfaltMijden'), ferrataKeuze: g('ferrataKeuze') ?? S.apparaat.profiel.ferrataKeuze, toppen: g('toppen') || '0', ferrataVoorkeur: undefined, gezekerd: !!g('gezekerd'), onbekendFerrata: g('onbekendFerrata') || 'nee', tempo: +g('tempo') || 1 })
   if (modus !== 'wandel' && p.maxFerrata == null) p.maxFerrata = 3
   return { o, p, regioKeuze: g('regio') }
 }
@@ -240,7 +240,7 @@ function kiesVoorstel(i) {
   const t = voorstellen.tochten[i]
   const regio = regios.find((r) => r.id === S.apparaat.opties.regio)
   const naam = `${regio && !gekozenStart ? regio.naam : t.plan.start?.naam || 'Tocht'} · ${t.etappes.length} dagen`
-  huidig = { id: null, naam, plan: schoonPlan(t.plan), profiel: { ...S.apparaat.profiel }, periode: { van: S.apparaat.opties.van }, vorm: t.vorm, opgeslagen: false, uitVoorstel: i }
+  huidig = { id: null, naam, plan: schoonPlan(t.plan), profiel: { ...S.apparaat.profiel }, periode: { van: S.apparaat.opties.van }, vorm: t.vorm, opgeslagen: false, uitVoorstel: i, toppenTeDoen: true }
   voorstelActief = i
   terug = null
   actief = null
@@ -274,6 +274,8 @@ async function herbereken({ zoom = false } = {}) {
   status('')
   renderLinks()
   if (detail?.soort === 'etappe' && berekend?.etappes[detail.i]) toonEtappe(detail.i)
+  else if (detail?.soort === 'hut' && berekend) toonHut(detail.id)
+  if (berekend && huidig?.toppenTeDoen) { huidig.toppenTeDoen = false; toppenAutomatisch() }
 }
 
 function toonEtappe(i) {
@@ -281,7 +283,7 @@ function toonEtappe(i) {
   actief = i
   dagLicht = null
   const e = berekend.etappes[i]
-  toonDetail({ soort: 'etappe', i, titel: `Dag ${i + 1}: ${e.van?.naam || '?'} → ${e.naar?.naam || '?'}`, html: Sch.etappeHtml(e, i, { n: berekend.etappes.length, nacht: berekend.nachten[i] }) })
+  toonDetail({ soort: 'etappe', i, titel: `Dag ${i + 1}: ${e.van?.naam || '?'} → ${e.naar?.naam || '?'}`, html: Sch.etappeHtml(e, i, { n: berekend.etappes.length, nacht: berekend.nachten[i], vias: huidig.plan.vias?.[i] || [] }) })
   if (e.lijn?.length) {
     const xs = e.lijn.map((q) => q[0]); const ys = e.lijn.map((q) => q[1])
     kaart.passend([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], vrijeKaart())
@@ -294,7 +296,7 @@ function toonHut(id) {
   if (!h) return
   const i = huidig?.plan.huts.indexOf(h.id) ?? -1
   const nacht = i >= 0 && berekend ? berekend.nachten[i] : null
-  toonDetail({ soort: 'hut', id: h.id, titel: h.naam, html: Sch.hutHtml(h, { boek: boekingInfo(h, boekLijst, D.index.gebouwd), nacht, bewerk: huidig ? (i >= 0 ? { nacht: i } : bewerkOpties(h)) : null }) })
+  toonDetail({ soort: 'hut', id: h.id, titel: h.naam, html: Sch.hutHtml(h, { boek: boekingInfo(h, boekLijst, D.index.gebouwd), nacht, bewerk: huidig ? (i >= 0 ? { nacht: i } : bewerkOpties(h)) : null, dagNa: i >= 0 && i + 1 < (berekend?.etappes.length || 0) ? i + 1 : null, vias: i >= 0 ? huidig.plan.vias?.[i + 1] || [] : [] }) })
   kaart.markeer(h.lon, h.lat)
 }
 
@@ -315,6 +317,32 @@ function bewerkOpties(h) {
   if (invoeg && invoeg.omweg > 40) invoeg = null // te ver weg om zinnig in te voegen
   const vervang = hutten.map((x, i) => (x ? { i, naam: x.naam, km: km(x, h) } : null)).filter((x) => x && x.km <= 15).sort((a, b) => a.km - b.km).slice(0, 2)
   return invoeg || vervang.length ? { invoeg, vervang } : null
+}
+
+// ---------------- Toppen als omweg ----------------
+/** Via-punt op een top in de etappe zetten, op volgorde langs de route (zodat ferrata-via's hun plek houden). */
+function viasMetTop(dag, via) {
+  const lijn = berekend?.etappes[dag]?.lijn || []
+  const plek = (v) => { let best = 0; let d = Infinity; lijn.forEach((q, k) => { const x = (q[0] - v[0]) ** 2 + (q[1] - v[1]) ** 2; if (x < d) { d = x; best = k } }); return best }
+  return [...(huidig.plan.vias?.[dag] || []), via].map((v) => ({ v, k: plek(v) })).sort((a, b) => a.k - b.k).map((x) => x.v)
+}
+const zelfdeVia = (a, b) => Math.abs(a[0] - b[0]) < 1e-4 && Math.abs(a[1] - b[1]) < 1e-4
+
+/** Na het kiezen van een voorstel: zoveel toppen als gevraagd meenemen, alleen waar de dag binnen je grenzen blijft. */
+function toppenAutomatisch() {
+  const wens = huidig?.profiel?.toppen
+  if (!berekend || !wens || wens === '0') return
+  const o = S.apparaat.opties
+  const kand = []
+  berekend.etappes.forEach((e, dag) => {
+    const t = (e.toppen || []).find((x) => x.via && e.stats && e.stats.uren + x.rondUren <= o.maxUurPerDag && e.stats.op + x.op <= o.maxHmPerDag)
+    if (t) kand.push({ dag, t })
+  })
+  const n = wens === 'max' ? kand.length : Number(wens)
+  const keuze = kand.sort((a, b) => b.t.score - a.t.score).slice(0, n)
+  if (!keuze.length) { toast('Geen top gevonden die nog in je dagen past (uren en hoogtemeters).'); return }
+  const nieuw = keuze.map(({ dag, t }) => ({ dag, vias: viasMetTop(dag, t.via) }))
+  wijzigPlan((p) => { p.vias = { ...(p.vias || {}) }; for (const x of nieuw) p.vias[x.dag] = x.vias }, `${keuze.length === 1 ? 'Top' : `${keuze.length} toppen`} meegenomen: ${keuze.map(({ dag, t }) => `${t.naam} (dag ${dag + 1})`).join(', ')}${keuze.length < n ? `; meer paste er niet in je dagen` : ''}.`)
 }
 
 /** Via-punten horen bij een etappe-nummer: bij een hut erbij of eraf schuiven ze mee, de geraakte etappes vervallen. */
@@ -511,6 +539,17 @@ const acties = {
     wijzigPlan((p) => { if (!p.huts.includes(id)) { p.huts.splice(pos, 0, id); p.vias = verschuifVias(p.vias, pos, 'in') } }, `${naam} toegevoegd als nacht ${pos + 1}.`)
     toonHut(id)
   },
+  'top-mee': (el) => {
+    const dag = +el.dataset.dag
+    const via = el.dataset.via.split(',').map(Number)
+    const nieuw = viasMetTop(dag, via)
+    wijzigPlan((p) => { p.vias = { ...(p.vias || {}), [dag]: nieuw } }, `${el.dataset.naam} meegenomen op dag ${dag + 1}.`)
+  },
+  'top-uit': (el) => {
+    const dag = +el.dataset.dag
+    const via = el.dataset.via.split(',').map(Number)
+    wijzigPlan((p) => { p.vias = { ...(p.vias || {}), [dag]: (p.vias?.[dag] || []).filter((v) => !zelfdeVia(v, via)) } }, `Top weggelaten op dag ${dag + 1}.`)
+  },
   'hut-vervang': (el) => {
     const id = detail.id
     const i = +el.dataset.i
@@ -564,7 +603,7 @@ $('#links').addEventListener('pointerleave', () => { if (voorstelLicht != null |
 document.addEventListener('submit', (ev) => { if (ev.target.id === 'plan-form') { ev.preventDefault(); maakTochten() } })
 document.addEventListener('change', async (ev) => {
   const el = ev.target
-  if (el.closest('#plan-form') && el.name === 'modus') { const sel = $('#plan-form [name=maxFerrata]'); sel.disabled = el.value === 'wandel' }
+  if (el.closest('#plan-form') && el.name === 'modus') { $('#plan-form [name=maxFerrata]').disabled = el.value === 'wandel'; $('#plan-form [name=ferrataKeuze]').disabled = el.value !== 'combi' }
   else if (el.dataset.laag) { S.apparaat.lagen[el.dataset.laag] = el.checked; opslaan(); kaart.zetLagen(S.apparaat.lagen, netwerkProfiel(S.apparaat.profiel)); syncKaart() }
   else if (el.dataset.basis !== undefined && el.tagName === 'SELECT') { S.apparaat.basis = el.value; opslaan(); kaart.zetBasis(el.value) }
   else if (el.dataset.actie === 'kies-vergelijk') { if (el.checked) { if (vergelijkSet.size >= 3) { el.checked = false; toast('Maximaal 3 tochten.'); return } vergelijkSet.add(el.dataset.id) } else vergelijkSet.delete(el.dataset.id); renderLinks() }

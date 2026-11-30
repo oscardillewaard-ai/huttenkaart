@@ -32,6 +32,8 @@ export const STANDAARD_OPTIES = Object.freeze({
 
 const MAX_BLAADJES = 60_000
 const FERRATA_MIN_M = 120 // zo weinig ferrata telt niet als "ferrata-dag"
+/** Hoeveel ferrata-dagen een combinatietocht minstens moet hebben (0 = geen eis: alleen als nodig of onderweg). */
+export const minFerrataDagen = (p) => (p.modus !== 'combi' ? 0 : ['nodig', 'onderweg'].includes(p.ferrataKeuze) ? 0 : Number(p.ferrataKeuze || 1))
 
 /** Score van een toegangspunt als start (los van de route). */
 export function toegangScore(t, uurNaarHut, p) {
@@ -117,7 +119,8 @@ export function genereer(g, invoer, opts, p) {
   const vanH = (h) => { if (!vanHut.has(h.id)) vanHut.set(h.id, dijkstra(g, kosten, [{ n: h.n }], { max: maxKost })); return vanHut.get(h.id) }
   const naarHut = new Map()
   const naarH = (h) => { if (!naarHut.has(h.id)) naarHut.set(h.id, dijkstra(g, kosten, [{ n: h.n }], { terug: true, max: maxKost })); return naarHut.get(h.id) }
-  const traj = p.modus !== 'wandel' ? ferrataTrajecten(g, p) : []
+  // Omwegen langs ferrata's alleen als je ferrata-dagen wilt (type ferrata, of combinatie met "minstens N")
+  const traj = p.modus === 'ferrata' || (p.modus === 'combi' && minFerrataDagen(p) > 0) ? ferrataTrajecten(g, p) : []
   const cache = new Map()
   const opties = (bron, brKey, a, b) => {
     const k = `${brKey}>${b.id}`
@@ -253,8 +256,9 @@ function beoordeel(g, r, o, p, afgewezen = {}) {
   const type = p.modus
   if (type === 'wandel' && aantalF > 0) return nee('ferrata in een wandeltocht')
   if (type === 'ferrata' && aantalF < Math.ceil(st.length / 2)) return nee('te weinig ferrata-dagen')
-  if (type === 'combi' && aantalF < 1) return nee('geen ferrata-dag')
-  if (type === 'combi' && aantalF === st.length) return nee('alleen ferrata-dagen')
+  const minF = minFerrataDagen(p)
+  if (type === 'combi' && minF > 0 && aantalF < Math.min(minF, st.length - 1)) return nee(minF > 1 ? 'te weinig ferrata-dagen' : 'geen ferrata-dag')
+  if (type === 'combi' && minF > 0 && minF < st.length && aantalF === st.length) return nee('alleen ferrata-dagen')
 
   const gezien = new Set()
   let dubbel = 0
@@ -330,6 +334,8 @@ function opmaken(g, b, o, p) {
     const namen = [...new Set(st.flatMap((s) => s.ferrataLijst.filter((f) => f.m >= FERRATA_MIN_M).map((f) => f.naam || o.ferrataNaam?.(f.fr))).filter((n) => n && !/naamloos/.test(n)))].slice(0, 3)
     redenen.push({ goed: true, tekst: `${b.aantalF} van ${st.length} dagen met via ferrata${namen.length ? ` (${namen.join(', ')})` : ''}, zwaarste graad ${ferrataLabel(totaal.maxFerrata)}${p.maxFerrata != null ? `, je limiet is ${ferrataLabel(p.maxFerrata)}` : ''}.` })
   } else if (p.modus === 'wandel') redenen.push({ goed: true, tekst: 'Alleen wandelpaden, geen ferrata.' })
+  else if (p.ferrataKeuze === 'nodig') redenen.push({ goed: true, tekst: 'Geen ferrata nodig om van hut naar hut te komen.' })
+  if (p.modus === 'combi' && p.ferrataKeuze === 'onderweg') redenen.push({ goed: true, tekst: 'Geen omwegen voor ferrata\'s; alleen wat op de route ligt.' })
   if (b.aantalF && b.aantalF < st.length) redenen.push({ goed: true, tekst: `${st.length - b.aantalF} dag${st.length - b.aantalF > 1 ? 'en' : ''} gewoon wandelen om bij te komen.` })
   if (o.vorm === 'lus') redenen.push({ goed: true, tekst: 'Lus: je eindigt bij je auto.' })
   else redenen.push({ goed: !!(b.eind?.soort === 'ov' || b.eind?.ovDichtbij), tekst: `Lineair: je eindigt bij ${b.eind?.naam || soortNaam(b.eind || {})}${b.eind?.soort === 'ov' || b.eind?.ovDichtbij ? ' (met ov terug te komen)' : ''}. De terugweg staat bij de tocht.` })

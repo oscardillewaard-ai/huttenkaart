@@ -7,6 +7,8 @@ import { join } from 'node:path'
 import { alpen, gebied } from './hulp.mjs'
 import { boogToegestaan, kostenVoor, richtingToegestaan, STANDAARD_PROFIEL } from '../public/js/graaf.js'
 import { genereer } from '../public/js/generator.js'
+import { routeVia } from '../public/js/etappe.js'
+import { schoonProfiel } from '../public/js/validate.js'
 import { berekenTocht } from '../public/js/tochtmodel.js'
 import { opLijnstuk, Raster } from '../public/js/geo.js'
 import { omhoogOmlaag } from '../tools/alpen/dem.mjs'
@@ -135,4 +137,47 @@ test('ferrata-tijd: met opgeteld stijgen/dalen binnen de gepubliceerde tijden (S
     const u = ferrataTijd(f)
     assert.ok(u >= lo * 0.7 && u <= hi * 1.3, `${f.naam}: ${u.toFixed(2)} u, bron ${lo}–${hi} u`)
   }
+})
+
+test('ferrata-keuze, asfalt mijden en toppen als omweg (Rosengarten)', async () => {
+  const d = await alpen()
+  const G = await gebied(11.62, 46.45, 24, { liften: false })
+  const opts = { centrum: [11.62, 46.45], straalKm: 24, dagen: 4, vorm: 'lus', maxUurPerDag: 7, maxHmPerDag: 1400, maxHoogte: 3300 }
+  const maak = (extra) => { const p = schoonProfiel({ ...STANDAARD_PROFIEL, modus: 'combi', maxFerrata: 3, maxSac: 4, ...extra }); return { p, r: genereer(G.g, { huts: G.huts, toegang: G.toegang }, opts, p) } }
+  const fDagen = (t) => t.etappes.filter((e) => e.stats.ferrataM >= 120).length
+  const twee = maak({ ferrataKeuze: '2' })
+  assert.ok(twee.r.tochten.length > 0, twee.r.opmerking)
+  for (const t of twee.r.tochten) assert.ok(fDagen(t) >= 2, `${fDagen(t)} ferrata-dagen bij "minstens 2"`)
+  const nodig = maak({ ferrataKeuze: 'nodig' })
+  assert.ok(nodig.r.tochten.length > 0, nodig.r.opmerking)
+  assert.equal(nodig.p.ferrataVoorkeur, 3)
+  const gem = (r, f) => r.tochten.reduce((s, t) => s + f(t), 0) / r.tochten.length
+  assert.ok(gem(nodig.r, (t) => t.etappes.reduce((s, e) => s + e.stats.ferrataM, 0)) < gem(twee.r, (t) => t.etappes.reduce((s, e) => s + e.stats.ferrataM, 0)), 'alleen-als-nodig heeft niet minder ferrata')
+  // Asfalt mijden: tussen dezelfde twee hutten nooit meer meters over wegen
+  const weg = (p, a, b) => { const r = routeVia(G.g, p, a, b, []); return r ? r.codes.reduce((s, c) => s + (G.g.E.k[c >> 1] >= 3 && G.g.E.k[c >> 1] <= 5 ? G.g.E.l[c >> 1] : 0), 0) : null }
+  const H = G.huts.filter((h) => h.n >= 0)
+  let getest = 0
+  for (let i = 0; i + 1 < H.length && getest < 15; i += 3) {
+    const a = weg(nodig.p, H[i].n, H[i + 1].n)
+    const b = weg({ ...nodig.p, asfaltMijden: true }, H[i].n, H[i + 1].n)
+    if (a == null || b == null) continue
+    getest++
+    assert.ok(b <= a + 1, `asfalt mijden geeft meer weg (${b} > ${a} m)`)
+  }
+  assert.ok(getest >= 5)
+  // Top als via-punt: de etappe komt dan echt op de top
+  const t = twee.r.tochten[0]
+  const G2 = await gebied(11.62, 46.45, 24, { liften: true })
+  const data = { hutten: d.hutMap, punten: new Map([...G2.toegang, ...G2.eten, ...G2.toppen].map((x) => [x.id, x])) }
+  const b = berekenTocht(G2.g, data, t.plan, twee.p, { eten: G2.eten, toppen: G2.toppen, ferratas: d.ferratas })
+  const dag = b.etappes.findIndex((e) => e.toppen?.length)
+  assert.ok(dag >= 0, 'geen top onderweg gevonden')
+  const top = b.etappes[dag].toppen[0]
+  const plan2 = { ...t.plan, vias: { ...(t.plan.vias || {}), [dag]: [...(t.plan.vias?.[dag] || []), top.via] } }
+  const b2 = berekenTocht(G2.g, data, plan2, twee.p, { eten: G2.eten, toppen: G2.toppen, ferratas: d.ferratas, details: false })
+  assert.ok(!b2.etappes[dag].fout && b2.etappes[dag].stats.uren > b.etappes[dag].stats.uren, 'omweg via top niet langer')
+  // De omweg kost hooguit de geschatte heen-en-terugtijd (de router mag over de top doorlopen) en komt op de top
+  const omweg = b2.etappes[dag].stats.uren - b.etappes[dag].stats.uren
+  assert.ok(omweg > 0.05 && omweg <= top.rondUren + 0.25, `omweg ${omweg.toFixed(2)} u, geschat ${top.rondUren.toFixed(2)} u`)
+  assert.ok(b2.etappes[dag].stats.hoogste >= (top.hoogte ?? 0) - 100, `komt niet op de top: ${b2.etappes[dag].stats.hoogste} < ${top.hoogte} (${top.naam})`)
 })
