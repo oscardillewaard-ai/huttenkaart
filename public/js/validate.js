@@ -13,7 +13,9 @@ export function schoonProfiel(p) {
     modus,
     maxFerrata: modus === 'wandel' ? null : Math.min(6, Math.max(0, getal(s.maxFerrata, STANDAARD_PROFIEL.maxFerrata))),
     maxSac: Math.min(6, Math.max(1, Math.round(getal(s.maxSac, STANDAARD_PROFIEL.maxSac)))),
-    onbekendFerrata: !!s.onbekendFerrata,
+    onbekendFerrata: s.onbekendFerrata === true || s.onbekendFerrata === 'ja' ? 'ja' : s.onbekendFerrata === 'afgeleid' ? 'afgeleid' : 'nee',
+    gletsjer: !!s.gletsjer,
+    liften: !!s.liften,
     wegen: s.wegen !== false,
     ferrataVoorkeur: Math.min(1.2, Math.max(0.4, getal(s.ferrataVoorkeur, STANDAARD_PROFIEL.ferrataVoorkeur))),
     tempo: Math.min(1.6, Math.max(0.6, getal(s.tempo, 1))),
@@ -22,15 +24,19 @@ export function schoonProfiel(p) {
 
 const punt = (p) => {
   if (!isObj(p)) return null
-  const type = ['hut', 'poi', 'punt'].includes(p.type) ? p.type : 'punt'
-  return { type, id: tekst(p.id, 40) || null, naam: tekst(p.naam, 80), lon: getal(p.lon, null), lat: getal(p.lat, null) }
+  const type = ['hut', 'toegang', 'poi', 'punt'].includes(p.type) ? p.type : 'punt'
+  const uit = { type, id: tekst(p.id, 40) || null, naam: tekst(p.naam, 80), lon: getal(p.lon, null), lat: getal(p.lat, null) }
+  if (typeof p.soort === 'string') uit.soort = tekst(p.soort, 20)
+  if (Array.isArray(p.g) && Number.isInteger(p.g[0]) && Number.isInteger(p.g[1])) uit.g = [p.g[0], p.g[1]]
+  return uit
 }
 
 export function schoonPlan(p) {
   const s = isObj(p) ? p : {}
   const vias = {}
-  if (isObj(s.vias)) {
-    for (const [k, v] of Object.entries(s.vias)) {
+  const bron = Array.isArray(s.vias) ? Object.fromEntries(s.vias.map((v, i) => [String(i), v])) : s.vias
+  if (isObj(bron)) {
+    for (const [k, v] of Object.entries(bron)) {
       if (/^\d{1,2}$/.test(k) && Array.isArray(v)) vias[k] = v.filter((c) => Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1])).slice(0, 8).map((c) => [+c[0].toFixed(5), +c[1].toFixed(5)])
     }
   }
@@ -57,6 +63,9 @@ export function schoonTocht(t) {
       plan: register(v.plan, schoonPlan, {}),
       profiel: register(v.profiel, schoonProfiel, {}),
       notitie: register(v.notitie, (x) => tekst(x, 2000), ''),
+      // Nieuwe velden alleen als ze er zijn, zodat oudere tochten byte-gelijk blijven (sync vergelijkt kanoniek).
+      ...(v.periode ? { periode: register(v.periode, (x) => ({ van: typeof x?.van === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.van) ? x.van : null }), {}) } : {}),
+      ...(v.vorm ? { vorm: register(v.vorm, (x) => (x === 'lineair' ? 'lineair' : 'lus'), 'lus') } : {}),
       boek: register(v.boek, (x) => {
         const uit = {}
         if (isObj(x)) for (const [k, b] of Object.entries(x).slice(0, 40)) if (isObj(b)) uit[tekst(k, 40)] = { status: ['idee', 'gebeld', 'geboekt'].includes(b.status) ? b.status : 'idee', notitie: tekst(b.notitie, 300) }
@@ -86,15 +95,30 @@ export function schoonStaat(s) {
       seenVersion: tekst(a.seenVersion, 20),
       gebied: tekst(a.gebied, 40) || 'rosengarten',
       basis: a.basis === 'osm' ? 'osm' : 'topo',
-      lagen: { ferrata: lagen.ferrata !== false, paden: lagen.paden !== false, wmt: !!lagen.wmt, hutten: lagen.hutten !== false, netwerk: lagen.netwerk !== false, toppen: !!lagen.toppen, liften: !!lagen.liften, dal: !!lagen.dal, wegen: !!lagen.wegen },
+      lagen: { ferrata: lagen.ferrata !== false, paden: lagen.paden !== false, wmt: !!lagen.wmt, hutten: lagen.hutten !== false, eten: !!lagen.eten, netwerk: !!lagen.netwerk, toppen: !!lagen.toppen, liften: !!lagen.liften, ov: !!lagen.ov, parkeren: !!lagen.parkeren, gletsjers: !!lagen.gletsjers },
       profiel: schoonProfiel(a.profiel),
       netwerkUren: Math.min(10, Math.max(2, getal(a.netwerkUren, 6))),
       actieveTocht: typeof a.actieveTocht === 'string' ? a.actieveTocht : null,
-      opties: isObj(a.opties) ? { dagen: Math.min(8, Math.max(2, Math.round(getal(a.opties.dagen, 4)))), maxUurPerDag: Math.min(11, Math.max(3, getal(a.opties.maxUurPerDag, 7))), maxHoogte: getal(a.opties.maxHoogte, 3300), vorm: a.opties.vorm === 'lineair' ? 'lineair' : 'lus', onbemand: !!a.opties.onbemand } : { dagen: 4, maxUurPerDag: 7, maxHoogte: 3300, vorm: 'lus', onbemand: false },
+      opties: schoonOpties(a.opties),
+      kosten: { lid: a.kosten?.lid !== false, personen: Math.min(8, Math.max(1, Math.round(getal(a.kosten?.personen, 2)))) },
       graden: schoonGraden(a.graden),
       persistent: a.persistent ?? null,
     },
     tochten,
+  }
+}
+
+export function schoonOpties(x) {
+  const o = isObj(x) ? x : {}
+  return {
+    dagen: Math.min(10, Math.max(2, Math.round(getal(o.dagen, 5)))),
+    maxUurPerDag: Math.min(11, Math.max(3, getal(o.maxUurPerDag, 7))),
+    maxHmPerDag: Math.min(2500, Math.max(400, getal(o.maxHmPerDag, 1300))),
+    maxHoogte: Math.min(4800, Math.max(1500, getal(o.maxHoogte, 3300))),
+    vorm: o.vorm === 'lineair' ? 'lineair' : 'lus',
+    onbemand: !!o.onbemand,
+    van: typeof o.van === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.van) ? o.van : null,
+    regio: tekst(o.regio, 40) || 'rosengarten',
   }
 }
 

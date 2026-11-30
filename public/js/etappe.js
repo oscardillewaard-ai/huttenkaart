@@ -2,7 +2,7 @@
 // hoogteprofiel, en een wandelalternatief voor het moeilijkste stuk.
 import { afstand } from './geo.js'
 import { F_ONBEKEND, rangVanCode } from './graad.js'
-import { boogToegestaan, dijkstra, ferrataRangVoor, kostenVoor, padNaar, STANDAARD_PROFIEL } from './graaf.js'
+import { boogToegestaan, dijkstra, ferrataRangVoor, kostenVoor, LIFT, LIFT_WACHT_MIN, padNaar, STANDAARD_PROFIEL } from './graaf.js'
 import { ferrataSnelheid, uren, WANDEL } from './tijd.js'
 
 const HUT_PAD_M_PER_UUR = 3500 // het stukje van de hut naar het pad
@@ -30,8 +30,15 @@ export function padStats(g, codes, p = STANDAARD_PROFIEL, { extraM = 0 } = {}) {
   let deel = null
   let gletsjerM = 0
   let ladders = 0
+  const liften = []
   for (const code of codes) {
     const e = code >> 1
+    if (E.k[e] === LIFT) {
+      const [lo, la] = g.opAf(code)
+      liften.push({ i: E.lift[e], min: E.lm[e], op: lo, af: la, omhoog: lo > la })
+      deel = null
+      continue
+    }
     const l = E.l[e]
     const [o, a] = g.opAf(code)
     afst += l
@@ -81,7 +88,7 @@ export function padStats(g, codes, p = STANDAARD_PROFIEL, { extraM = 0 } = {}) {
     }
   }
   let ferrataUren = 0
-  let t = extraM / HUT_PAD_M_PER_UUR
+  let t = extraM / HUT_PAD_M_PER_UUR + liften.reduce((s2, l) => s2 + (l.min + LIFT_WACHT_MIN) / 60, 0)
   for (const d of delen) {
     const u = d.soort === 'f' ? uren(d.l, d.op, d.af, { tempo: p.tempo, snelheid: ferrataSnelheid(d.rang ?? 3) }) : uren(d.l, d.op, d.af, { tempo: p.tempo, snelheid: WANDEL })
     t += u
@@ -99,6 +106,7 @@ export function padStats(g, codes, p = STANDAARD_PROFIEL, { extraM = 0 } = {}) {
     ferrata,
     ferrataM: fer.l,
     ferrataUren,
+    liften,
     wandelM: wandel.l,
     wandelOp: wandel.op,
     wandelAf: wandel.af,

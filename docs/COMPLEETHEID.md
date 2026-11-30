@@ -20,16 +20,16 @@ Let op: de telling meet of een hut aan een club is toegewezen, niet of élke off
 ## Per land
 | Land | Hutten | Bemand | Met club | Met slaapplaatsen | Met seizoen | Met contact | Aan routegraaf | Uit Wikidata |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| AT | 1715 | 1542 | 524 | 175 | 123 | 1006 | 148 | 12 |
-| CH | 934 | 771 | 262 | 369 | 73 | 611 | 0 | 6 |
-| DE | 196 | 121 | 110 | 43 | 49 | 151 | 0 | 3 |
-| FR | 923 | 374 | 78 | 334 | 35 | 310 | 0 | 1 |
-| IT | 2376 | 1295 | 578 | 879 | 256 | 1113 | 196 | 6 |
-| LI | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
-| SI | 201 | 155 | 103 | 59 | 21 | 120 | 0 | 22 |
+| AT | 1715 | 1542 | 524 | 175 | 123 | 1006 | 1709 | 12 |
+| CH | 934 | 771 | 262 | 369 | 73 | 611 | 916 | 6 |
+| DE | 196 | 121 | 110 | 43 | 49 | 151 | 63 | 3 |
+| FR | 923 | 374 | 78 | 334 | 35 | 310 | 897 | 1 |
+| IT | 2376 | 1295 | 578 | 879 | 256 | 1113 | 2351 | 6 |
+| LI | 1 | 1 | 0 | 0 | 0 | 0 | 1 | 0 |
+| SI | 201 | 155 | 103 | 59 | 21 | 120 | 46 | 22 |
 
 ## Via ferrata's
-1467 ferrata's, 1293 met graad (88.1 %), 52 deels zonder graad, 174 in de routegraaf.
+1467 ferrata's, 1293 met graad (88.1 %), 52 deels zonder graad, 1435 in de routegraaf.
 
 ## Regressies
 Geen (of geen vorig rapport om mee te vergelijken).

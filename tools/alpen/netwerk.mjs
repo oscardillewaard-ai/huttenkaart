@@ -80,7 +80,8 @@ async function werker(centra) {
           if (s.uren > MAX_UUR) return null
           let via = 0
           for (const c of codes) if (hutKnoop[g.naar(c)] && g.naar(c) !== doelN) via++
-          const lijn = vereenvoudig(padLijn(g, codes), 40).map((q) => [+q[0].toFixed(4), +q[1].toFixed(4)])
+          // Lijn alleen voor directe verbindingen (niet langs een andere hut): die tekent de kaartlaag.
+          const lijn = via === 0 ? vereenvoudig(padLijn(g, codes), 60).map((q) => [+q[0].toFixed(4), +q[1].toFixed(4)]) : undefined
           return { u: r1(s.uren), km: r1(s.afstand / 1000), op: s.op, af: s.af, sac: s.maxSac, f: s.maxFerrata, fm: Math.round(s.ferrataM), fo: s.ferrataOnbekend ? 1 : 0, gl: s.gletsjerM, ld: s.ladders, top: s.hoogste, via, lijn }
         }
         for (const b of inBuurt) {

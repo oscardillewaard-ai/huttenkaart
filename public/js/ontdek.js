@@ -113,16 +113,27 @@ export function ferrataGroepen(g) {
     opKnoop.set(n, l)
     l.push(e)
   }
+  // Bogen met hetzelfde ferrata-id uit de pipeline (kolom fr) horen bij elkaar; anders aaneengesloten + zelfde naam.
+  const perId = new Map()
+  for (const e of fe) {
+    const id = E.fr ? E.fr[e] : 0
+    if (!id) continue
+    if (perId.has(id)) ouder.set(vind(e), vind(perId.get(id)))
+    else perId.set(id, e)
+  }
   for (const l of opKnoop.values()) {
     for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
-      if (naamGelijk(g.naam(l[i]), g.naam(l[j]))) ouder.set(vind(l[i]), vind(l[j]))
+      const fa = E.fr ? E.fr[l[i]] : 0
+      const fb = E.fr ? E.fr[l[j]] : 0
+      if ((fa && fb && fa === fb) || (!(fa && fb) && naamGelijk(g.naam(l[i]), g.naam(l[j])))) ouder.set(vind(l[i]), vind(l[j]))
     }
   }
   const groepen = new Map()
   for (const e of fe) {
     const r = vind(e)
     let gr = groepen.get(r)
-    if (!gr) groepen.set(r, (gr = { bogen: [], namen: new Map(), lengte: 0, op: 0, af: 0, rang: null, onbekend: false, knopen: new Set() }))
+    if (!gr) groepen.set(r, (gr = { bogen: [], namen: new Map(), lengte: 0, op: 0, af: 0, rang: null, onbekend: false, knopen: new Set(), fid: -1 }))
+    if (E.fr && E.fr[e]) gr.fid = E.fr[e] - 1
     gr.bogen.push(e)
     gr.lengte += E.l[e]
     gr.op += E.op[e]
@@ -145,7 +156,7 @@ export function ferrataGroepen(g) {
       if (buiten) ingangen.push(n)
     }
     const naam = [...gr.namen.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] || 'Via ferrata (naamloos)'
-    uit.push({ id: nr++, naam, lengte: gr.lengte, op: gr.op, af: gr.af, rang: gr.rang, onbekend: gr.onbekend, bogen: gr.bogen, ingangen })
+    uit.push({ id: nr++, fid: gr.fid, naam, lengte: gr.lengte, op: gr.op, af: gr.af, rang: gr.rang, onbekend: gr.onbekend, bogen: gr.bogen, ingangen })
   }
   g._ferrata = uit
   return uit
@@ -236,7 +247,7 @@ export function dagtochten(g, hut, p, { maxUren = 9 } = {}) {
     const s = padStats(g, codes, { ...p, maxFerrata: 6 }, { extraM: (hut.nd || 0) * 2 })
     if (s.uren > maxUren) continue
     uit.push({
-      ferrataId: gr.id, naam: gr.naam, rang: gr.rang, onbekend: gr.onbekend, ferrataM: gr.lengte, uren: s.uren, afstand: s.afstand, op: s.op, af: s.af,
+      ferrataId: gr.id, fid: gr.fid, naam: gr.naam, lengteF: gr.lengte, opF: gr.op, rang: gr.rang, onbekend: gr.onbekend, ferrataM: gr.lengte, uren: s.uren, afstand: s.afstand, op: s.op, af: s.af,
       grensOverschreden: p.maxFerrata != null && gr.rang != null && gr.rang > p.maxFerrata,
       ingang: g.lonlat(beste.a), uitgang: g.lonlat(beste.b), codes,
     })
@@ -259,8 +270,8 @@ export function ferrataSleutel(g, gr) {
  */
 export function zetGraden(g, eigen = {}) {
   g._f0 ??= g.E.f.slice()
-  const fi0 = (g._fi0 ??= g.E.fi.slice())
-  for (let e = 0; e < g.m; e++) { g.E.f[e] = g._f0[e]; g.E.fi[e] = fi0[e] }
+  const fa0 = (g._fa0 ??= g.E.fa.slice())
+  for (let e = 0; e < g.m; e++) { g.E.f[e] = g._f0[e]; g.E.fa[e] = fa0[e] }
   g._ferrata = null
   g._ferrataTraj = null
   g._kostenCache.clear()
@@ -268,7 +279,7 @@ export function zetGraden(g, eigen = {}) {
   for (const gr of ferrataGroepen(g)) {
     const r = eigen[ferrataSleutel(g, gr)]
     if (r == null) continue
-    for (const e of gr.bogen) { g.E.f[e] = codeFerrata(r); g.E.fi[e] = 0 }
+    for (const e of gr.bogen) { g.E.f[e] = codeFerrata(r); g.E.fa[e] = 0 }
     n++
   }
   g._ferrata = null // groepen opnieuw berekenen met de nieuwe graden

@@ -10,7 +10,8 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { CONFIG, TMP, tegelNaam, tegelVan, UIT } from './gemeen.mjs'
+import { CONFIG, ndjson, TMP, tegelNaam, tegelVan, UIT } from './gemeen.mjs'
+import { vereenvoudig } from '../../public/js/geo.js'
 
 const vandaag = new Date().toISOString().slice(0, 10)
 const ing = JSON.parse(await readFile(join(TMP, 'ingedeeld.json'), 'utf8'))
@@ -72,16 +73,48 @@ const zet = (soort, o, alleenGesnapt) => {
   const m = metSnap(o)
   if (alleenGesnapt && !m.g) return
   const k = tegelNaam(...tegelVan(o.lon, o.lat))
-  const x = perTegel.get(k) ?? { eten: [], toegang: [], toppen: [], passen: [], dorpen: [] }
+  const x = perTegel.get(k) ?? { eten: [], toegang: [], toppen: [], passen: [], dorpen: [], gletsjers: [] }
   perTegel.set(k, x)
   x[soort].push(m)
 }
 const gebouwd = new Set(tegels)
 for (const e of ing.eten) zet('eten', { id: e.id, naam: e.naam, lon: e.lon, lat: e.lat, hoogte: e.hoogte, soort: e.soort, opening: e.opening, contact: e.contact, reden: e.reden, datum: e.datum }, true)
-for (const t of ing.toegang) zet('toegang', t, true)
+// Toegangspunten alleen binnen 8 km (hemelsbreed) van een hut: verder weg heb je er voor een huttentocht niets aan
+const hutRaster = new Set(ing.hutten.map((h) => `${Math.floor(h.lon * 10)},${Math.floor(h.lat * 10)}`))
+const bijHut = (t) => { for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (hutRaster.has(`${Math.floor(t.lon * 10) + dx},${Math.floor(t.lat * 10) + dy}`)) return true; return false }
+for (const t of ing.toegang) {
+  if (!bijHut(t)) continue
+  const { bron: _b, datum: _d, ...rest } = t
+  if (rest.capaciteit == null) delete rest.capaciteit
+  if (rest.kosten == null) delete rest.kosten
+  zet('toegang', rest, true)
+}
 for (const t of ing.toppen) zet('toppen', { id: t.id, naam: t.naam, lon: t.lon, lat: t.lat, hoogte: t.hoogte, prominent: t.prominent }, false)
 for (const p of ing.passen) zet('passen', { id: p.id, naam: p.naam, lon: p.lon, lat: p.lat, hoogte: p.hoogte }, false)
 for (const d of ing.dorpen) zet('dorpen', { id: d.id, naam: d.naam, lon: d.lon, lat: d.lat, hoogte: d.hoogte, plaats: d.plaats }, false)
+// Gletsjervlakken (vereenvoudigd tot ~25 m) voor de kaartlaag; tegel = die van het zwaartepunt van de buitenring
+for await (const g of ndjson(join(TMP, 'gletsjers.ndjson'))) {
+  for (const r of g.ringen) {
+    const v = vereenvoudig(r, 25)
+    if (v.length < 4) continue
+    const cx = v.reduce((s2, q) => s2 + q[0], 0) / v.length
+    const cy = v.reduce((s2, q) => s2 + q[1], 0) / v.length
+    zet('gletsjers', { id: `g${g.id}`, naam: g.naam || null, lon: cx, lat: cy, r: v.map((q) => [+q[0].toFixed(4), +q[1].toFixed(4)]) }, false)
+  }
+}
+// Naamloze toegangspunten krijgen een hint: het dichtstbijzijnde dorp of de dichtstbijzijnde hut (≤ 4 km)
+const hulpNamen = [...ing.dorpen.filter((d) => d.naam), ...ing.hutten.filter((h) => h.naam)]
+const hr = new Map()
+for (const d of hulpNamen) { const k = `${Math.floor(d.lon * 20)},${Math.floor(d.lat * 20)}`; if (!hr.has(k)) hr.set(k, []); hr.get(k).push(d) }
+for (const x of perTegel.values()) for (const t of x.toegang) {
+  if (t.naam) continue
+  let beste = null
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const d of hr.get(`${Math.floor(t.lon * 20) + dx},${Math.floor(t.lat * 20) + dy}`) || []) {
+    const a = Math.hypot((d.lon - t.lon) * 76, (d.lat - t.lat) * 111)
+    if (a < 4 && (!beste || a < beste.a)) beste = { a, naam: d.naam }
+  }
+  if (beste) t.bij = beste.naam
+}
 let nP = 0
 for (const [k, x] of perTegel) {
   if (!gebouwd.has(k) && !CONFIG) continue

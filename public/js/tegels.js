@@ -26,7 +26,7 @@ const KOLOMMEN = ['a', 'b', 'l', 'op', 'af', 'k', 's', 'f', 'fa', 'fr', 'gl', 'l
  * @param {object[]} tegels  geparste tegelbestanden
  * @returns {object} invoer voor `new Graaf(...)`: getypte arrays, knoopsleutels en tegelgrenzen per boog
  */
-export function voegTegelsSamen(tegels) {
+export function voegTegelsSamen(tegels, extra = []) {
   const sleutel = new Map()
   const nx = []
   const ny = []
@@ -36,8 +36,11 @@ export function voegTegelsSamen(tegels) {
   let m = 0
   let g = 0
   for (const t of tegels) { m += t.edges.a.length; g += t.edges.gx.length }
+  m += extra.length
   const E = {}
   for (const k of KOLOMMEN) E[k] = k === 'a' || k === 'b' || k === 'l' || k === 'n' || k === 'fr' ? new Int32Array(m) : new Int16Array(m)
+  E.lm = new Int16Array(m) // liftminuten (alleen bij k = 7, lift)
+  E.lift = new Int32Array(m).fill(-1) // index in de extra-lijst (lift), anders -1
   E.gs = new Int32Array(m + 1)
   const gx = new Float64Array(g)
   const gy = new Float64Array(g)
@@ -103,7 +106,28 @@ export function voegTegelsSamen(tegels) {
     eOff += n
     gOff += T.gx.length
   }
-  E.gs[m] = gOff
+  // Extra bogen: liften (k = 7) tussen twee bestaande knopen (dal- en bergstation, als exacte coördinaat ×1e7)
+  let nExtra = 0
+  for (let i = 0; i < extra.length; i++) {
+    const x = extra[i]
+    const a = sleutel.get(knoopSleutel(x.a[0], x.a[1]))
+    const b = sleutel.get(knoopSleutel(x.b[0], x.b[1]))
+    if (a === undefined || b === undefined || a === b) continue
+    const d = eOff + nExtra++
+    E.a[d] = a
+    E.b[d] = b
+    E.l[d] = x.l || 0
+    E.op[d] = Math.max(0, ne[b] - ne[a])
+    E.af[d] = Math.max(0, ne[a] - ne[b])
+    E.k[d] = 7
+    E.lm[d] = x.duurMin || 10
+    E.lift[d] = i
+    E.gs[d] = gOff
+  }
+  const mm = eOff + nExtra
+  for (const k of Object.keys(E)) if (k !== 'gs') E[k] = E[k].subarray(0, mm)
+  E.gs = E.gs.subarray(0, mm + 1)
+  E.gs[mm] = gOff
   return {
     v: 2,
     nx: Float64Array.from(nx),

@@ -166,13 +166,17 @@ export const STANDAARD_PROFIEL = Object.freeze({
   onbekendFerrata: 'nee',
   gletsjer: false, // gletsjeroversteken toestaan (vergt ervaring en uitrusting)
   wegen: true, // over wegen mag, tegen een kleine straf
+  liften: false, // kabelbanen/stoeltjesliften gebruiken (zomerbedrijf altijd zelf controleren)
   ferrataVoorkeur: 0.75, // < 1: ferrata-stukken tellen "korter" mee, zodat de router ze eerder kiest
   tempo: 1,
 })
 
 const onbekendStand = (p) => (p.onbekendFerrata === true ? 'ja' : p.onbekendFerrata === false || p.onbekendFerrata == null ? 'nee' : p.onbekendFerrata)
 
-export const profielSleutel = (p) => JSON.stringify([p.modus, p.maxFerrata, p.maxSac, onbekendStand(p), !!p.gletsjer, p.wegen, p.ferrataVoorkeur, p.tempo])
+export const profielSleutel = (p) => JSON.stringify([p.modus, p.maxFerrata, p.maxSac, onbekendStand(p), !!p.gletsjer, p.wegen, !!p.liften, p.ferrataVoorkeur, p.tempo])
+
+export const LIFT = 7
+export const LIFT_WACHT_MIN = 10 // wachten/kaartje kopen, per rit (aanname)
 
 const GLETSJER_DREMPEL_M = 25 // korter stukje "gletsjer" is meestal een randfout in de kaart
 
@@ -190,6 +194,7 @@ export function ferrataRangVoor(g, e, p) {
 
 /** Mag een boog in dit profiel? Ferrata's: de ferrata-limiet; gewone paden: de T-limiet; gletsjers: alleen als gekozen. */
 export function boogToegestaan(g, e, p) {
+  if (g.E.k[e] === LIFT) return !!p.liften
   if (!p.gletsjer && g.E.gl && g.E.gl[e] > GLETSJER_DREMPEL_M) return false
   const f = g.E.f[e]
   if (f) {
@@ -207,6 +212,7 @@ export function boogToegestaan(g, e, p) {
 /** Looptijd (uren) van één boog in één richting. */
 export function boogUren(g, code, p = STANDAARD_PROFIEL) {
   const e = code >> 1
+  if (g.E.k[e] === LIFT) return (g.E.lm[e] + LIFT_WACHT_MIN) / 60
   const [op, af] = g.opAf(code)
   const f = g.E.f[e]
   const l = g.E.l[e]
@@ -225,7 +231,7 @@ export function kostenVoor(g, p) {
   if (c) return c
   const k = new Float32Array(g.m * 2)
   for (let e = 0; e < g.m; e++) {
-    if (!boogToegestaan(g, e, p) || (!p.wegen && g.E.k[e] >= 3)) {
+    if (!boogToegestaan(g, e, p) || (!p.wegen && g.E.k[e] >= 3 && g.E.k[e] <= 5)) {
       k[e * 2] = k[e * 2 + 1] = Infinity
       continue
     }
