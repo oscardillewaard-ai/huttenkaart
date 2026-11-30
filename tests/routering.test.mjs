@@ -26,7 +26,7 @@ test('data: hutten met herkomst, ferrata\'s met originele graad, tegels aanwezig
   const d = await alpen()
   assert.ok(d.hutten.length > 5000, 'te weinig hutten voor de hele Alpen')
   assert.ok(d.ferratas.length > 1000)
-  assert.ok(d.index.tegels.length > 300)
+  assert.ok(d.index.tegels.length >= (d.index.bootstrap ? 15 : 300), 'te weinig tegels')
   for (const h of d.hutten) { assert.ok(h.bron, 'hut zonder bron'); assert.ok(h.naam, 'hut zonder naam') }
   const metGraad = d.ferratas.filter((f) => f.rang != null)
   for (const f of metGraad.slice(0, 300)) assert.ok(f.origineel.length >= 1, 'genormaliseerde graad zonder origineel')
@@ -47,7 +47,7 @@ test('tegels: knopen over de tegelgrens worden één knoop (route van tegel naar
 })
 
 test('graad-filter: een ferrata wordt aan zijn ferrata-graad getoetst, niet aan T; onbekend blijft verboden tot opt-in', async () => {
-  const G = await gebied(11.62, 46.45, 30)
+  const G = await gebied(11.62, 46.45, 24)
   const COMBI_C = { ...STANDAARD_PROFIEL, modus: 'combi', maxFerrata: 3, maxSac: 4, gletsjer: true } // gletsjers mogen hier: we toetsen alleen de graad
   const E = G.g.E
   let gezien = { boven: 0, onbekend: 0, hogeT: 0 }

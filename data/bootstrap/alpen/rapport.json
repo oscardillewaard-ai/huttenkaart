@@ -1,0 +1,194 @@
+{
+ "v": 2,
+ "gebouwd": "2026-11-30",
+ "osmDatum": null,
+ "drempel": 0.95,
+ "clubs": {
+  "SAC": {
+   "gevonden": 240,
+   "referentie": 153,
+   "procent": 156.9,
+   "verplicht": true,
+   "gehaald": true,
+   "bemand": 211,
+   "wikidata": {
+    "bekend": 214,
+    "inOsm": 202,
+    "aangevuldUitWikidata": 6,
+    "dekkingOsm": 94.4
+   },
+   "noot": "SAC-hutten; secties beheren daarnaast nog andere hutten, daarom kan onze telling hoger uitkomen"
+  },
+  "DAV": {
+   "gevonden": 298,
+   "referentie": 250,
+   "procent": 119.2,
+   "verplicht": true,
+   "gehaald": true,
+   "bemand": 216,
+   "wikidata": {
+    "bekend": 240,
+    "inOsm": 230,
+    "aangevuldUitWikidata": 8,
+    "dekkingOsm": 95.8
+   },
+   "noot": "250 van de 325 DAV-hutten liggen in de Alpen"
+  },
+  "ÖAV": {
+   "gevonden": 222,
+   "referentie": 232,
+   "procent": 95.7,
+   "verplicht": true,
+   "gehaald": true,
+   "bemand": 186,
+   "wikidata": {
+    "bekend": 153,
+    "inOsm": 145,
+    "aangevuldUitWikidata": 7,
+    "dekkingOsm": 94.8
+   },
+   "noot": "totaal; enkele ÖAV-hutten liggen buiten de Alpen (Mühlviertel, Waldviertel)"
+  },
+  "AVS": {
+   "gevonden": 13,
+   "referentie": 11,
+   "procent": 118.2,
+   "verplicht": true,
+   "gehaald": true,
+   "bemand": 9,
+   "wikidata": {
+    "bekend": 8,
+    "inOsm": 8,
+    "aangevuldUitWikidata": 0,
+    "dekkingOsm": 100
+   },
+   "noot": "eigen AVS-hutten (Zuid-Tirol telt 96 hutten in totaal)"
+  },
+  "CAI": {
+   "gevonden": 561,
+   "referentie": 638,
+   "procent": 87.9,
+   "verplicht": false,
+   "gehaald": null,
+   "bemand": 286,
+   "wikidata": {
+    "bekend": 216,
+    "inOsm": 209,
+    "aangevuldUitWikidata": 6,
+    "dekkingOsm": 96.8
+   },
+   "noot": "722 structuren, waarvan ~84 in de Apennijnen"
+  },
+  "FFCAM": {
+   "gevonden": 79,
+   "referentie": 120,
+   "procent": 65.8,
+   "verplicht": false,
+   "gehaald": null,
+   "bemand": 74,
+   "wikidata": {
+    "bekend": 57,
+    "inOsm": 55,
+    "aangevuldUitWikidata": 1,
+    "dekkingOsm": 96.5
+   },
+   "noot": "ook Pyreneeën en Massif Central"
+  },
+  "PZS": {
+   "gevonden": 98,
+   "referentie": 177,
+   "procent": 55.4,
+   "verplicht": false,
+   "gehaald": null,
+   "bemand": 89,
+   "wikidata": {
+    "bekend": 66,
+    "inOsm": 45,
+    "aangevuldUitWikidata": 21,
+    "dekkingOsm": 68.2
+   },
+   "noot": "heel Slovenië"
+  }
+ },
+ "landen": {
+  "AT": {
+   "hutten": 1715,
+   "bemand": 1542,
+   "metClub": 524,
+   "metCapaciteit": 175,
+   "metSeizoen": 123,
+   "metContact": 1006,
+   "aanGraaf": 1709,
+   "uitWikidata": 12
+  },
+  "DE": {
+   "hutten": 196,
+   "bemand": 121,
+   "metClub": 110,
+   "metCapaciteit": 43,
+   "metSeizoen": 49,
+   "metContact": 151,
+   "aanGraaf": 63,
+   "uitWikidata": 3
+  },
+  "CH": {
+   "hutten": 934,
+   "bemand": 771,
+   "metClub": 262,
+   "metCapaciteit": 369,
+   "metSeizoen": 73,
+   "metContact": 611,
+   "aanGraaf": 916,
+   "uitWikidata": 6
+  },
+  "SI": {
+   "hutten": 201,
+   "bemand": 155,
+   "metClub": 103,
+   "metCapaciteit": 59,
+   "metSeizoen": 21,
+   "metContact": 120,
+   "aanGraaf": 46,
+   "uitWikidata": 22
+  },
+  "IT": {
+   "hutten": 2376,
+   "bemand": 1295,
+   "metClub": 578,
+   "metCapaciteit": 879,
+   "metSeizoen": 256,
+   "metContact": 1113,
+   "aanGraaf": 2351,
+   "uitWikidata": 6
+  },
+  "LI": {
+   "hutten": 1,
+   "bemand": 1,
+   "metClub": 0,
+   "metCapaciteit": 0,
+   "metSeizoen": 0,
+   "metContact": 0,
+   "aanGraaf": 1,
+   "uitWikidata": 0
+  },
+  "FR": {
+   "hutten": 923,
+   "bemand": 374,
+   "metClub": 78,
+   "metCapaciteit": 334,
+   "metSeizoen": 35,
+   "metContact": 310,
+   "aanGraaf": 897,
+   "uitWikidata": 1
+  }
+ },
+ "ferratas": {
+  "totaal": 1467,
+  "metGraad": 1293,
+  "deelsZonderGraad": 52,
+  "inGraaf": 1435
+ },
+ "tegels": 383,
+ "verplichtGehaald": true,
+ "regressies": []
+}
