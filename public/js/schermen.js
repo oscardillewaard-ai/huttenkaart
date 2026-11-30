@@ -287,3 +287,14 @@ export function nieuwHtml(sinds = 0) {
 }
 
 export { profielSvg }
+
+/** Paneel van één ferrata: gegevens en een eigen graad. */
+export function ferrataHtml({ lengte, op, osm, eigen, onbekend }) {
+  const opties = [[0, 'A− (K0)'], [1, 'A (K1)'], [1.5, 'A/B'], [2, 'B (K2)'], [2.5, 'B/C'], [3, 'C (K3)'], [3.5, 'C/D'], [4, 'D (K4)'], [4.5, 'D/E'], [5, 'E (K5)'], [6, 'F (K6)']]
+  return `<div class="rij">${ferrataPil(eigen ?? osm, eigen != null ? `Jouw graad ${ferrataLabel(eigen)}` : osm == null ? 'Graad onbekend' : undefined)}</div>
+  <dl class="feiten" style="margin-top:8px"><dt>Lengte</dt><dd>${Math.round(lengte)} m</dd><dt>Stijgen</dt><dd>${Math.round(op)} m</dd>
+  <dt>Volgens OSM</dt><dd>${osm == null ? 'geen graad bekend' : esc(ferrataLabelLang(osm))}${onbekend && osm != null ? ' <span class="klein">(sommige stukken zonder graad)</span>' : ''}<br><span class="bron">Bron: OpenStreetMap, via_ferrata_scale</span></dd></dl>
+  <div class="veld" style="margin-top:12px"><label for="eigen-graad">Jouw graad voor deze ferrata</label>
+    <select id="eigen-graad"><option value="">${osm == null ? 'Onbekend (zoals OSM)' : `Zoals OSM (${esc(ferrataLabel(osm))})`}</option>${opties.map(([v, t]) => `<option value="${v}" ${eigen === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+  <p class="klein">Geldt voor de hele ferrata, op dit toestel, en telt mee in het netwerk, je routes en de generator. Een ferrata zonder graad wordt standaard overgeslagen als je "zonder bekende graad" uit hebt staan.</p>`
+}

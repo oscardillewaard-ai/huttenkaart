@@ -13,7 +13,8 @@ import { ronde, nieuweCode, maakKoppel, leesKoppel, PEIL_MS, BUNDEL_MS } from '.
 import { registreer, nuBijwerken } from './updates.js'
 import { APP_VERSION } from './versie.js'
 import { tijdTekst } from './tijd.js'
-import { F_ONBEKEND, rangVanCode, ferrataLabelLang } from './graad.js'
+import { ferrataLabel as ferrataLabelKort } from './graad.js'
+import { ferrataGroepen, ferrataSleutel, zetGraden, osmGraad } from './ontdek.js'
 import { profielSvg, punt as profielPunt } from './profielgrafiek.js'
 import * as Sch from './schermen.js'
 
@@ -197,7 +198,7 @@ function sluitPaneel() {
 }
 
 function titel(p) {
-  return { hut: () => p.arg.naam, verbinding: () => 'Verbinding', ontdek: () => 'Ontdek een tocht', tocht: () => 'Mijn tocht', meer: () => 'Meer', lagen: () => 'Lagen en legenda', gebied: () => 'Kies een gebied', nieuw: () => 'Wat is er nieuw?', bereik: () => `Bereik vanaf ${p.arg.hut.naam.split(' - ')[0]}` }[p.modus]()
+  return { hut: () => p.arg.naam, ferrata: () => p.arg.gr.naam, verbinding: () => 'Verbinding', ontdek: () => 'Ontdek een tocht', tocht: () => 'Mijn tocht', meer: () => 'Meer', lagen: () => 'Lagen en legenda', gebied: () => 'Kies een gebied', nieuw: () => 'Wat is er nieuw?', bereik: () => `Bereik vanaf ${p.arg.hut.naam.split(' - ')[0]}` }[p.modus]()
 }
 
 function renderPaneel({ focus = false, behoudScroll = false } = {}) {
@@ -229,6 +230,9 @@ function renderPaneel({ focus = false, behoudScroll = false } = {}) {
     html = Sch.nieuwHtml(paneel.arg || 0)
   } else if (m === 'bereik') {
     html = bereikHtml(paneel.arg)
+  } else if (m === 'ferrata') {
+    const { gr, sleutel } = paneel.arg
+    html = Sch.ferrataHtml({ naam: gr.naam, lengte: gr.lengte, op: gr.op, osm: osmGraad(pack.g, gr), eigen: S.apparaat.graden[sleutel] ?? null, onbekend: gr.onbekend })
   }
   $('#paneel-titel').textContent = titel(paneel)
   inh.innerHTML = html
@@ -310,6 +314,7 @@ async function laadGebied(id) {
     const dir = `data/${id}`
     const [meta, graph, hutsJ, poiJ] = await Promise.all([haal(`${dir}/meta.json`), haal(`${dir}/graph.json`), haal(`${dir}/huts.json`), haal(`${dir}/poi.json`)])
     const g = new Graaf(graph)
+    zetGraden(g, S.apparaat.graden)
     const hutten = new Map(hutsJ.huts.map((h) => [h.id, h]))
     const poiMap = new Map(poiJ.poi.map((p) => [p.id, p]))
     pack = { meta, g, huts: hutsJ.huts, hutMap: hutten, poi: poiJ.poi, poiMap, liften: poiJ.liften, data: { hutten, poi: poiMap } }
@@ -318,7 +323,7 @@ async function laadGebied(id) {
     kaart.zetGebied(regios.find((r) => r.id === id), g, { huts: pack.huts, poi: pack.poi, liften: pack.liften })
     kaart.zetLagen(S.apparaat.lagen)
     $('#gebied-naam').textContent = meta.naam
-    await rek.laad({ graph, huts: hutsJ.huts, poi: poiJ.poi })
+    await rek.laad({ graph, huts: hutsJ.huts, poi: poiJ.poi, graden: S.apparaat.graden })
     huidig = null
     berekend = null
     badge()
@@ -415,9 +420,8 @@ const kaartCb = {
     toast(`${n || 'Pad'} · ${t ? `T${t}` : 'T-graad onbekend'} · ${Math.round(pack.g.E.l[e])} m`)
   },
   onFerrata: (e) => {
-    const f = pack.g.E.f[e]
-    const rang = f === F_ONBEKEND ? null : rangVanCode(f)
-    toast(`${pack.g.naam(e) || 'Via ferrata'} · ${ferrataLabelLang(rang)} · ${Math.round(pack.g.E.l[e])} m`)
+    const gr = ferrataGroepen(pack.g).find((x) => x.bogen.includes(e))
+    if (gr) open('ferrata', { gr, sleutel: ferrataSleutel(pack.g, gr) })
   },
   onVerbinding: (v) => open('verbinding', v),
   onEtappe: (i) => { actieveEtappe = i; tekenTocht(); if (paneel?.modus !== 'tocht') gaNaarTab('tocht'); else renderPaneel({ behoudScroll: false }) },
@@ -587,6 +591,22 @@ const bijwerkLabel = {
   'opt-tempo': (v) => (Number(v) === 1 ? 'normaal' : Number(v) > 1 ? `${Math.round((v - 1) * 100)}% sneller` : `${Math.round((1 - v) * 100)}% langzamer`),
 }
 
+async function zetEigenGraad(rang) {
+  const { gr, sleutel } = paneel.arg
+  if (rang == null) delete S.apparaat.graden[sleutel]
+  else S.apparaat.graden[sleutel] = rang
+  opslaan()
+  zetGraden(pack.g, S.apparaat.graden)
+  kaart.hertekenFerrata()
+  dagtochtenCache.clear()
+  await rek.graden(S.apparaat.graden)
+  if (huidig) herbereken()
+  herberekenNetwerk(true)
+  paneel.arg.gr = ferrataGroepen(pack.g).find((x) => ferrataSleutel(pack.g, x) === sleutel) || gr
+  renderPaneel({ behoudScroll: true })
+  toast(rang == null ? 'Graad teruggezet naar OSM' : `Graad ${ferrataLabelKort(rang)} ingesteld`)
+}
+
 function zetProfiel(wijziging) {
   // In het tocht-paneel gelden de instellingen voor de tocht, anders voor het apparaat (netwerk, generator).
   if (paneel?.modus === 'tocht' && huidig) {
@@ -749,6 +769,7 @@ document.addEventListener('input', (ev) => {
 document.addEventListener('change', (ev) => {
   const el = ev.target
   if (el.id === 'opt-uren') { S.apparaat.opties.maxUurPerDag = Number(el.value); opslaan() }
+  else if (el.id === 'eigen-graad') zetEigenGraad(el.value === '' ? null : Number(el.value))
   else if (el.id === 'opt-graad') zetProfiel({ maxFerrata: Number(el.value) })
   else if (el.id === 'opt-sac') zetProfiel({ maxSac: Number(el.value) })
   else if (el.id === 'opt-tempo') zetProfiel({ tempo: Number(el.value) })
@@ -791,7 +812,7 @@ async function start() {
     S.apparaat.seenVersion = String(APP_VERSION)
     opslaan()
   }
-  window.__huttenkaart = { S, rek, get pack() { return pack }, get kaart() { return kaart }, acties, open, gaNaarTab, get huidig() { return huidig }, get berekend() { return berekend } }
+  window.__huttenkaart = { S, rek, kaartCb, get pack() { return pack }, get kaart() { return kaart }, acties, open, gaNaarTab, get huidig() { return huidig }, get berekend() { return berekend } }
   document.body.dataset.klaar = '1'
 }
 

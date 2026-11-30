@@ -312,6 +312,7 @@ export function maakKaart(el, cb) {
     map, zetBasis, zetGebied, zetLagen, toonNetwerk, wisNetwerk, toonBereik, wisBereik, toonTocht, wisTocht, markeerHutten, pas, vlieg,
     invalidate: () => map.invalidateSize(),
     soortNaam: (s) => SOORT_NAAM[s] || s,
+    hertekenFerrata: tekenFerrata,
     tel: () => ({ netwerk: groepen.netwerk.getLayers().length, ferrata: groepen.ferrata.getLayers().length, hutten: groepen.hutten.getLayers().length, tocht: groepen.tocht.getLayers().length }),
   }
 }

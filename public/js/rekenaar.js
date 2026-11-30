@@ -41,6 +41,7 @@ export function maakRekenaar() {
   return {
     laad: (arg) => { laadArg = arg; return aanroep('laad', arg) },
     heropen: () => (laadArg ? aanroep('laad', laadArg) : null),
+    graden: (a) => { if (laadArg) laadArg.graden = a; return aanroep('graden', a) },
     netwerk: (a) => aanroep('netwerk', a),
     bereik: (a) => aanroep('bereik', a),
     dagtochten: (a) => aanroep('dagtochten', a),

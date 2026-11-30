@@ -1,6 +1,6 @@
 // Ontdekken: huttennetwerk, bereik en ferrata-dagtochten per hut.
 // Puur rekenwerk bovenop graaf.js en etappe.js.
-import { F_ONBEKEND, rangVanCode } from './graad.js'
+import { F_ONBEKEND, rangVanCode, codeFerrata } from './graad.js'
 import { dijkstra, kostenVoor, padNaar, profielSleutel } from './graaf.js'
 import { padStats } from './etappe.js'
 
@@ -242,4 +242,46 @@ export function dagtochten(g, hut, p, { maxUren = 9 } = {}) {
     })
   }
   return uit.sort((x, y) => x.uren - y.uren)
+}
+
+// ---------------- Eigen graden ----------------
+
+/** Stabiele sleutel van een ferrata: naam plus plek van het begin (geen boog-nummers: die veranderen bij nieuwe data). */
+export function ferrataSleutel(g, gr) {
+  const e = Math.min(...gr.bogen)
+  const n = g.E.a[e]
+  return `${gr.naam}|${g.nx[n].toFixed(3)}|${g.ny[n].toFixed(3)}`
+}
+
+/**
+ * Past eigen graden toe ({sleutel: rang 0–6}): alle bogen van die ferrata krijgen die graad.
+ * Zonder sleutel gelden de graden uit OpenStreetMap. Wist de rekencaches. Geeft het aantal toegepaste graden.
+ */
+export function zetGraden(g, eigen = {}) {
+  g._f0 ??= g.E.f.slice()
+  const fi0 = (g._fi0 ??= g.E.fi.slice())
+  for (let e = 0; e < g.m; e++) { g.E.f[e] = g._f0[e]; g.E.fi[e] = fi0[e] }
+  g._ferrata = null
+  g._ferrataTraj = null
+  g._kostenCache.clear()
+  let n = 0
+  for (const gr of ferrataGroepen(g)) {
+    const r = eigen[ferrataSleutel(g, gr)]
+    if (r == null) continue
+    for (const e of gr.bogen) { g.E.f[e] = codeFerrata(r); g.E.fi[e] = 0 }
+    n++
+  }
+  g._ferrata = null // groepen opnieuw berekenen met de nieuwe graden
+  return n
+}
+
+/** De graad van een ferrata volgens OpenStreetMap (hoogste bekende, anders null), los van eigen graden. */
+export function osmGraad(g, gr) {
+  const f0 = g._f0 ?? g.E.f
+  let m = null
+  for (const e of gr.bogen) {
+    const c = f0[e]
+    if (c && c !== F_ONBEKEND) { const r = rangVanCode(c); if (m == null || r > m) m = r }
+  }
+  return m
 }

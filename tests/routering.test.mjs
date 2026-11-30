@@ -5,7 +5,7 @@ import { pakket, fixture } from './hulp.mjs'
 import { STANDAARD_PROFIEL, kostenVoor, dijkstra, padNaar } from '../public/js/graaf.js'
 import { berekenTocht } from '../public/js/tochtmodel.js'
 import { padStats, routeVia, wandelAlternatief } from '../public/js/etappe.js'
-import { huttenNetwerk, plannbareHutten, dagtochten, ferrataGroepen } from '../public/js/ontdek.js'
+import { huttenNetwerk, plannbareHutten, dagtochten, ferrataGroepen, zetGraden, ferrataSleutel, osmGraad } from '../public/js/ontdek.js'
 import { genereer } from '../public/js/generator.js'
 import { opLijnstuk } from '../public/js/geo.js'
 import { ferrataRang } from '../public/js/graad.js'
@@ -210,4 +210,27 @@ test('de rekenkern (worker) geeft dezelfde uitkomst als directe aanroep', () => 
   assert.equal(JSON.stringify(k.netwerk({ profiel: COMBI_C, maxUren: 5 })), JSON.stringify(direct))
   const r = k.genereer({ start: { type: 'hut', id: p.hut('Gablonzer').id, n: p.hut('Gablonzer').n, naam: 'x', lon: 0, lat: 0 }, opts: { dagen: 4, maxUurPerDag: 7 }, profiel: COMBI_C })
   assert.ok(r.tochten.every((t) => t.etappes.every((e) => e.codes === undefined)), 'codes gaan niet over de worker-grens')
+})
+
+test('eigen graad: een ferrata zonder OSM-graad wordt bruikbaar na instellen, en terugzetten werkt', () => {
+  const p = pakket('dachstein')
+  const g = p.g
+  const gr = ferrataGroepen(g).find((x) => osmGraad(g, x) == null && x.bogen.length >= 1)
+  assert.ok(gr, 'er is een ferrata zonder graad')
+  const sleutel = ferrataSleutel(g, gr)
+  const e = gr.bogen[0]
+  const profiel = { ...COMBI_C, onbekendFerrata: false }
+  const toegestaan = () => Number.isFinite(kostenVoor(g, profiel)[e * 2]) || Number.isFinite(kostenVoor(g, profiel)[e * 2 + 1])
+  try {
+    zetGraden(g, {})
+    assert.equal(toegestaan(), false, 'zonder graad geblokkeerd')
+    assert.equal(zetGraden(g, { [sleutel]: 2 }), 1)
+    assert.equal(toegestaan(), true, 'met eigen graad B toegestaan')
+    zetGraden(g, { [sleutel]: 5 })
+    assert.equal(toegestaan(), false, 'eigen graad E boven de C-limiet')
+    assert.equal(osmGraad(g, ferrataGroepen(g).find((x) => ferrataSleutel(g, x) === sleutel)), null, 'OSM-graad blijft zichtbaar los van de eigen graad')
+  } finally {
+    zetGraden(g, {})
+  }
+  assert.equal(toegestaan(), false, 'teruggezet')
 })

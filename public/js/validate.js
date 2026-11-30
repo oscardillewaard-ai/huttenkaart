@@ -66,6 +66,13 @@ export function schoonTocht(t) {
   }
 }
 
+/** Eigen ferrata-graden: {sleutel: rang 0–6}, maximaal 300. */
+export function schoonGraden(x) {
+  const uit = {}
+  if (isObj(x)) for (const [k, v] of Object.entries(x).slice(0, 300)) if (typeof k === 'string' && k.length < 160 && Number.isFinite(v)) uit[k] = Math.min(6, Math.max(0, Math.round(v * 2) / 2))
+  return uit
+}
+
 export function schoonStaat(s) {
   if (!isObj(s)) return null
   const a = isObj(s.apparaat) ? s.apparaat : {}
@@ -84,6 +91,7 @@ export function schoonStaat(s) {
       netwerkUren: Math.min(10, Math.max(2, getal(a.netwerkUren, 6))),
       actieveTocht: typeof a.actieveTocht === 'string' ? a.actieveTocht : null,
       opties: isObj(a.opties) ? { dagen: Math.min(8, Math.max(2, Math.round(getal(a.opties.dagen, 4)))), maxUurPerDag: Math.min(11, Math.max(3, getal(a.opties.maxUurPerDag, 7))), maxHoogte: getal(a.opties.maxHoogte, 3300), vorm: a.opties.vorm === 'lineair' ? 'lineair' : 'lus', onbemand: !!a.opties.onbemand } : { dagen: 4, maxUurPerDag: 7, maxHoogte: 3300, vorm: 'lus', onbemand: false },
+      graden: schoonGraden(a.graden),
       persistent: a.persistent ?? null,
     },
     tochten,

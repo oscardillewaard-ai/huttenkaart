@@ -1,15 +1,19 @@
 // De zware berekeningen achter één interface, zodat ze in een Web Worker (browser)
 // of direct (Node-tests, oude browsers) kunnen draaien.
 import { Graaf } from './graaf.js'
-import { bereik, dagtochten, huttenNetwerk, plannbareHutten } from './ontdek.js'
+import { bereik, dagtochten, huttenNetwerk, plannbareHutten, zetGraden } from './ontdek.js'
 import { genereer } from './generator.js'
 
 export class Rekenkern {
-  laad({ graph, huts, poi }) {
+  laad({ graph, huts, poi, graden }) {
     this.g = new Graaf(graph)
+    if (graden) zetGraden(this.g, graden)
     this.huts = huts
     this.dal = poi.filter((p) => ['lift', 'ov', 'parkeer', 'dorp'].includes(p.soort) && p.n != null)
     return { knopen: this.g.n, bogen: this.g.m }
+  }
+  graden(eigen) {
+    return zetGraden(this.g, eigen)
   }
   hutten({ onbemand = false, maxHoogte = Infinity } = {}) {
     return plannbareHutten(this.huts, { onbemand, maxHoogte })

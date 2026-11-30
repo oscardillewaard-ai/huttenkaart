@@ -6,6 +6,7 @@ Wat de app doet:
 - **Kaart** met topo-ondergrond en lagen: via ferrata's gekleurd op graad A–F (van OSM `via_ferrata_scale`, "onbekend" als de graad ontbreekt), bergpaden op T1–T6, gemarkeerde routes (Waymarked Trails), hutten (eigenaar, hoogte, slaapplaatsen, seizoen, contact, ledenkorting, met bron en datum per gegeven), toppen, liften, haltes.
 - **Huttennetwerk**: welke hutten zijn binnen X uur aan elkaar te knopen, gekleurd op de zwaarste graad.
 - **Ontdek**: kies start, dagen, uren, graad en type; de generator stelt tochten voor met uitleg, ferrata-varianten en rustdag-tips. Ook **bereik** per hut en **via ferrata's als dagtocht** per hut.
+- **Eigen graad**: tik een ferrata aan en stel zelf zijn graad in (vooral voor ferrata's zonder graad in OSM); geldt op dit toestel.
 - **Tocht**: hutten aantikken, een etappe slepen naar een ander pad, wandelalternatief voor het moeilijkste stuk, per etappe tijd (DAV/SAC-formule), afstand, ↑↓, hoogste punt, graad en hoogteprofiel; totaaloverzicht; **GPX** per dag en voor de hele tocht met hutten en ferrata-ingangen als waypoints.
 - **Samen bekijken** via een eigen gratis Cloudflare Worker; werkt offline na het eerste bezoek.
 
