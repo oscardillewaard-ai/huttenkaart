@@ -7,7 +7,7 @@ Drie onafhankelijke toetsen, alle drie opnieuw te draaien met de scripts in `too
 |---|---|---|
 | Gepubliceerde etappes | 40 etappes van 6 bekende tochten nagebouwd, vergeleken met 1–4 bronnen per etappe | 38/40 gerouteerd, 116/128 maten binnen de marge |
 | Bewegwijzerde routes | etappes tussen hutten langs OSM-routerelaties (Via Alpina, Höhenwege, GR …) | 714 etappes langs 136 routes; mediaan 83 % op de officiële route; 0 keer een duurdere route dan het officiële traject |
-| Massatest | tochten genereren in alle regio's met 6 profielen, elke tocht tegen ruim 25 regels | @@MASSA@@ |
+| Massatest | tochten genereren in alle regio's met 6 profielen, elke tocht tegen ruim 25 regels | 174 runs (29 regio's × 6 profielen), 609 tochten, 0 fouten |
 
 ## 1. Gepubliceerde etappes (`tools/valideer/etappes.mjs`)
 Referenties in `tests/referenties/etappes.json`: per etappe de getallen letterlijk van de pagina, met bron-URL
@@ -57,9 +57,9 @@ soms met pauzes; ook onderling verschillen ze tot 30 %.
 | Alta Via 1 (Dolomieten) | Rifugio Mario Vazzoler → Rifugio Bruto Carestiato | 9,1 (9,2) ✅ | 791 (550–640) ✅ | 694 | 5,2 (4) ✅ |  |
 | Alta Via 1 (Dolomieten) | Rifugio Bruto Carestiato → Rifugio Sommariva al Pramperet | 12,9 (13,6) ✅ | 736 (450–500) ⚠️ | 690 | 5,5 (5) ✅ |  |
 | Ferrata-etappes (hut tot hut) | Kölner Hütte - Rifugio Fronza alle Coronelle → Santnerpasshütte - Rifugio Passo Santner | 2,2 | 561 | 185 | 2,9 (2,5) ✅ | ferrata zoals bron; ferrata: Santner Klettersteig - Ferrata Passo Santner B/C; Santner Klettersteig (B/C) |
-| Ferrata-etappes (hut tot hut) | Austriahütte → Guttenberghaus | 7,8 | 1.164 | 661 | 6,4 (6) ✅ | ferrata zoals bron; ferrata: naamloos A, Ramsauer Klettersteig B, naamloos B/C; Ramsauer Klettersteig (C); over de Ramsauer Höhenweg 5 u |
+| Ferrata-etappes (hut tot hut) | Austriahütte → Guttenberghaus | 7,5 | 1.160 | 657 | 6,6 (6) ✅ | ferrata zoals bron; ferrata: naamloos A, Ramsauer Klettersteig C, naamloos B/C; Ramsauer Klettersteig (C); over de Ramsauer Höhenweg 5 u |
 | Ferrata-etappes (hut tot hut) | Tuckett → Alimonta | ❌ geen route gevonden, ook niet tot T6 of ferrata B | | | | |
-| Ferrata-etappes (hut tot hut) | Rifugio Alimonta → Rifugio Tommaso Pedrotti | 9,9 | 1.215 | 1.345 | 8,4 (3,5–4,5) ⚠️ | ferrata zoals bron; ferrata: Via ferrata delle Bocchette Centrali C; Bocchette Centrali (B); in 2025–26 tijdelijk gesloten volgens visittrentino. Informatief: instap/uitstap (laagste/hoogste punt) liggen bij deze traverse midden op de route, de gedwongen route loopt heen en weer; telt niet mee in de test. |
+| Ferrata-etappes (hut tot hut) | Rifugio Alimonta → Rifugio Tommaso Pedrotti | 9,9 | 1.215 | 1.345 | 8,4 (3,5–4,5) ⚠️ | ferrata zoals bron; ferrata: Via ferrata delle Bocchette Centrali C; Bocchette Centrali (B); in 2025–26 tijdelijk gesloten volgens visittrentino. Informatief: tussen instap en uitstap ontwijkt de route de ferrata (omweg via het dal is goedkoper), dus niet te toetsen zonder de lijn van de ferrata; telt niet mee in de test. |
 
 38/40 etappes gerouteerd; 116/128 maten binnen de marge.
 
@@ -90,7 +90,7 @@ Het ferrata-tempo is een eigen aanname (`public/js/tijd.js`, geen norm). Getoets
 | Etappe | Ons | Gepubliceerd | |
 |---|---|---|---|
 | Kölner Hütte → Santnerpasshütte (Santner, B/C) | 2,9 u | 2,5 u (bergwelten, 2×) | ✅ +17 % |
-| Austriahütte → Guttenberghaus (Ramsauer, C) | 6,4 u | 6 u (bergwelten) | ✅ +7 % |
+| Austriahütte → Guttenberghaus (Ramsauer, C) | 6,55 u | 6 u (bergwelten) | ✅ +9 % |
 | Tuckett → Alimonta (Bocchette Alte) / Alimonta → Pedrotti (Bocchette Centrali) | niet te toetsen | 5¾–6¼ u / 3½–4½ u | zie onder |
 
 Op etappeniveau rekent de router per boog met de echte (vereffende) hoogtemeters; dat klopt binnen de marge.
@@ -111,10 +111,17 @@ dalen (`op`/`af`, uit de bogen van de graaf; zie `docs/DATA.md`):
 
 Santner en Ramsauer staan als unit-test in `tests/validatie.test.mjs`, net als de invariant op − af = netto.
 
-**Bevinding, nog niet opgelost:** instap en uitstap zijn nu het laagste en hoogste punt van de ferrata. Bij een
-traverse (Bocchette) liggen die midden op de route; een route die over "instap → uitstap" gedwongen wordt, loopt dan
-heen en weer. Daarom tellen de twee Brenta-etappes als *informatief* (wel in het rapport, niet in de test). Beter: de
-echte uiteinden van de OSM-lijn nemen en daarvan de laagste als instap.
+**Instap en uitstap** waren het laagste en hoogste punt van de ferrata. Bij een traverse ligt dat punt soms midden op
+de kam (Ramsauer: de "uitstap" lag halverwege, de gedwongen route liep maar over een deel, graad B). Nu zijn het de
+laagste en hoogste **echte uiteinden** van de OSM-lijn (194 van de 1467 ferrata's verschoven); de Ramsauer-etappe loopt
+nu over de hele ferrata (C).
+
+**Nog open:** bij de twee Brenta-etappes ontwijkt de route tussen de via-punten de ferrata zelf (omlaag naar Brentei
+en weer omhoog is volgens het model goedkoper), waardoor Alimonta → Pedrotti 9,9 km en 8,4 u wordt. Om de hele ferrata
+te dwingen is de lijn van de ferrata nodig, niet alleen de uiteinden. Daarom tellen ze als *informatief* (wel in het
+rapport, niet in de test). In de app kwam dit in de massatest niet voor: de generator legt de via-punten op de
+ferrata-bogen van de eigen route, en de regel "ferrata-dag blijft ferrata-dag bij herberekenen" gaf 0 fouten in 609
+tochten.
 
 **Gesloten ferrata's** (volgens de bronnen, 2025–26): Bocchette Centrali tijdelijk dicht (visittrentino.info), Masarè
 "gesperrt" (seiseralm.it), Schulter-Klettersteig "Sperre" sinds 1 mei 2026 (salzkammergut.at), Laurenzi volgens een
@@ -178,7 +185,16 @@ Elke voorgestelde tocht wordt opnieuw uitgerekend zoals de app hem opslaat en ge
   met winst, wandelalternatief aaneengesloten en met minder ferrata, toppen < 4 u heen en terug;
 - hutten: bekend, bemand (tenzij bivaks mogen), niet dicht in de periode, niet boven de max. hoogte.
 
-@@MASSA-DETAIL@@
+Uitkomst (30 november 2026): **174 runs, 609 tochten, 0 fouten.** 17 runs leverden geen voorstel; de generator
+legt dan zelf uit waarom (dat staat ook in de app):
+- 7 × *combinatie B met liften, lineair 3 dagen* en 7 × *ferrata D, lus 4*: wel tochten gevonden, maar geen of te
+  weinig ferrata-dagen (melding van de generator: "geen ferrata-dag" of "te weinig ferrata-dagen");
+- 2 × combinatie C lus 5 en 1 × combinatie C met gletsjers: idem, geen ferrata-dag;
+- per regio vooral Berner Oberland (4), Julische Alpen (3; lokale Sloveense paden ontbreken deels in OSM),
+  Glockner (2) en Glarus (2).
+
+Een tocht zonder voorstel is dus geen fout: de regels (elke dag binnen je uren, hoogtemeters en graden, genoeg
+ferrata-dagen voor het type) worden liever gerespecteerd dan opgerekt.
 
 ## Opnieuw draaien
 ```
