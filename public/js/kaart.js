@@ -226,7 +226,7 @@ export function maakKaart(el, cb) {
         if (!e.lijn?.length) continue
         const ll = e.lijn.map((q) => [q[1], q[0]])
         if (op) L.polyline(ll, { color: '#fff', weight: nadruk === i ? 9 : 6, opacity: 0.85, interactive: false }).addTo(groep.voorstellen)
-        L.polyline(ll, { color: kleur, weight: nadruk === i ? 5 : op ? 3.5 : 2.5, opacity: op ? 1 : 0.4 })
+        L.polyline(ll, { color: kleur, weight: nadruk === i ? 5 : op ? 3.5 : 3, opacity: op ? 1 : 0.6 })
           .bindTooltip(`Voorstel ${i + 1}: ${esc(t.plan.start?.naam || '')}`, { sticky: true })
           .on('click', (ev) => { L.DomEvent.stopPropagation(ev); cb.onVoorstel?.(i) })
           .addTo(groep.voorstellen)
