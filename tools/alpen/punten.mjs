@@ -4,7 +4,7 @@
 // (publiek domein). Schrijft tmp/alpen/ingedeeld.json: hutten, eten, toegang, toppen, passen, dorpen, liften.
 // Herkomst per veld in `bron` (osm|wd|dem|afg) en datums in `datum`. Twijfelgevallen bij het koppelen gaan naar
 // tmp/alpen/review-koppelen.csv; vaste beslissingen staan in data/koppel-beslissingen.json.
-import { readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afstand, Raster } from '../../public/js/geo.js'
@@ -19,7 +19,9 @@ const vandaag = new Date().toISOString().slice(0, 10)
 async function landen() {
   const pad = join(BRON, 'ne_admin0.geojson')
   if (!existsSync(pad)) {
+    await mkdir(BRON, { recursive: true }) // in CI bestaat tmp/bron nog niet (alleen tmp/bron/dem uit de cache, soms)
     const res = await fetch('https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_0_countries.geojson', { headers: { 'User-Agent': UA } })
+    if (!res.ok) throw new Error(`Natural Earth-landsgrenzen niet op te halen: HTTP ${res.status}`)
     await writeFile(pad, Buffer.from(await res.arrayBuffer()))
   }
   const d = JSON.parse(await readFile(pad, 'utf8'))
@@ -67,9 +69,10 @@ async function wikidata() {
 }`
     for (let poging = 1; poging <= 4; poging++) {
       const res = await fetch('https://query.wikidata.org/sparql', { method: 'POST', headers: { 'User-Agent': UA, Accept: 'application/sparql-results+json', 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'query=' + encodeURIComponent(q), signal: AbortSignal.timeout(180_000) })
-      if (res.ok) { await writeFile(pad, await res.text()); break }
+      if (res.ok) { await mkdir(BRON, { recursive: true }); await writeFile(pad, await res.text()); break }
       await slaap(20_000 * poging)
     }
+    if (!existsSync(pad)) throw new Error('Wikidata-query mislukt na 4 pogingen (query.wikidata.org)')
   }
   const m = new Map()
   for (const r of JSON.parse(await readFile(pad, 'utf8')).results.bindings) {

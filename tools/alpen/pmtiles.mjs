@@ -5,9 +5,9 @@
 // (vlak), netwerk (lijn, profiel ferrata-c), liften (lijn), zoom 6–14.
 // Afwijking van het onderzoek: alle wandelpaden zitten NIET in de PMTiles; die staan al in de graaftegels (t/) die
 // de app per gebied laadt, en zouden het archief met ~500 MB vergroten.
-import { readFile, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { F_ONBEKEND, rangVanCode } from '../../public/js/graad.js'
 import { UIT } from './gemeen.mjs'
@@ -268,6 +268,7 @@ async function main() {
   h.writeInt32LE(5e7, 102); h.writeInt32LE(435e6, 106); h.writeInt32LE(165e6, 110); h.writeInt32LE(483e6, 114)
   h.writeUInt8(8, 118)
   h.writeInt32LE(105e6, 119); h.writeInt32LE(465e6, 123)
+  await mkdir(dirname(uit), { recursive: true }) // tmp/release bestaat in de workflow nog niet
   await writeFile(uit, Buffer.concat([h, root, meta, leaves, tileData]))
   console.log(`${uit}: ${entries.length} tegels, ${(dataOff + tileData.length) / 1e6} MB`)
 }
