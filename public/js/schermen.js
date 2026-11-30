@@ -27,6 +27,7 @@ export function graadPillen(s) {
   if (s.ferrataOnbekend) p.push(ferrataPil(null, 'ferrata: graad onbekend'))
   if (s.maxSac) p.push(sacPil(s.maxSac))
   if (s.gletsjerM > 25) p.push('<span class="pil pil--rood">gletsjer</span>')
+  if (s.gezekerdM > 30) p.push(`<span class="pil pil--zacht" title="${esc((s.gezekerd || []).join(', '))}">gezekerd ${Math.round(s.gezekerdM)} m</span>`)
   if (s.ladders) p.push(`<span class="pil pil--warn">${s.ladders} ladder${s.ladders > 1 ? 's' : ''}</span>`)
   if (s.liften?.length) p.push(`<span class="pil pil--zacht">${s.liften.length} lift</span>`)
   return p.join(' ')
@@ -62,6 +63,7 @@ export function planFormulier({ opties, profiel, regios, start, bezig }) {
       <option value="nee" ${profiel.onbekendFerrata === 'nee' ? 'selected' : ''}>Niet gebruiken (streng)</option>
       <option value="afgeleid" ${profiel.onbekendFerrata === 'afgeleid' ? 'selected' : ''}>Als de rest van die ferrata binnen mijn graad valt</option>
       <option value="ja" ${profiel.onbekendFerrata === 'ja' ? 'selected' : ''}>Altijd (met waarschuwing)</option></select></label>
+    <label class="vink"><input type="checkbox" name="gezekerd" ${profiel.gezekerd !== false ? 'checked' : ''}> Gezekerde passages (graad 0: kabel als leuning, geen klettersteigset) toestaan</label>
     <label class="vink"><input type="checkbox" name="onbemand" ${opties.onbemand ? 'checked' : ''}> Ook onbemande hutten en bivaks</label>
     <label class="veld"><span>Tempo (1 = DIN/DAV-norm)</span><input type="number" name="tempo" min="0.6" max="1.6" step="0.05" value="${profiel.tempo}"></label>
   </details>
@@ -105,6 +107,7 @@ export function tochtHtml({ naam, berekend, plan, opgeslagen, periode, actief, v
       <div class="badges">${graadPillen(s)}</div>
       ${fer ? `<div class="mini">${fer}</div>` : ''}
       ${e.lunch?.length ? `<div class="mini">🍴 Lunch: <b>${e.lunch.slice(0, 2).map((l) => esc(l.naam)).join(', ')}</b>${e.lunch.length > 2 ? ` +${e.lunch.length - 2}` : ''}</div>` : '<div class="mini">🍴 Geen lunchplek onderweg gevonden: neem eten mee.</div>'}
+      ${e.advies ? `<div class="mini"><span class="pil pil--warn">omweg</span> met ${esc(e.advies.tekst)}: ${tijdTekst(e.advies.uren)}</div>` : ''}
       ${e.lift ? `<div class="mini">🚡 Met lift: ${tijdTekst(e.lift.scheeltUren)} en ${hmTekst(Math.max(0, e.lift.scheeltOp))} ↑ minder</div>` : ''}
       ${e.sneeuw && e.sneeuw.niveau !== 'laag' ? `<div class="mini"><span class="pil ${e.sneeuw.niveau === 'hoog' ? 'pil--rood' : 'pil--warn'}">sneeuw: ${e.sneeuw.niveau} (schatting)</span></div>` : ''}`}
     </div>`
@@ -178,6 +181,7 @@ export function etappeHtml(e, i) {
     <dt>Zwaarste graad</dt><dd>${s.maxFerrata != null ? ferrataLabelLang(s.maxFerrata) : 'geen ferrata'}${s.maxSac ? `, pad ${sacLabel(s.maxSac)}` : ''}</dd>
   </dl>
   ${(e.doorgang || []).length ? `<div class="sectie-kop">Via ferrata's (doorgang, met volle rugzak)</div>${e.doorgang.map((d) => ferrataKort(d, 'doorgang')).join('')}` : ''}
+  ${e.advies ? `<div class="waarschuwing">Met <b>${esc(e.advies.tekst)}</b> kan deze etappe in ${tijdTekst(e.advies.uren)} en ${kmTekst(e.advies.afstand)} (nu ${tijdTekst(e.advies.nu)}): met jouw graden loopt de route om. Pas je graden aan als je dat aandurft.</div>` : ''}
   ${e.alt ? `<div class="sectie-kop">Wandelalternatief</div><div class="blok"><p class="klein">${e.alt.soort === 'ferrata' ? 'Zonder ferrata' : 'Een graad lichter'}: ${tijdTekst(e.alt.stats.uren)}, ↑ ${hmTekst(e.alt.stats.op)} (${e.alt.verschil.uren >= 0 ? '+' : '−'}${tijdTekst(Math.abs(e.alt.verschil.uren))}). Gestippeld op de kaart.</p><button class="knop knop--klein knop--rand" data-actie="alt-gebruik" data-i="${i}">Gebruik wandelvariant</button></div>` : ''}
   <div class="sectie-kop">Lunch onderweg</div>
   ${e.lunch?.length ? `<div class="blok"><table class="tabel">${e.lunch.map((l) => `<tr><td>${l.soort === 'hut' ? '🛖' : '🍴'} ${esc(l.naam)}${l.opening ? `<div class="klein">${esc(l.opening)}</div>` : ''}</td><td class="getal">km ${l.km.toFixed(1).replace('.', ',')}</td><td class="getal">${l.omweg ? `+${l.omweg} min` : 'aan de route'}</td></tr>`).join('')}</table><p class="bron">OpenStreetMap; openingstijden vaak onvolledig</p></div>` : '<p class="klein">Geen hut of alm binnen 10 minuten van de route gevonden.</p>'}
@@ -250,8 +254,9 @@ export function ferrataHtml(f, { route, eigen }) {
     <dt>Instap</dt><dd>${f.instap ? `${f.instap[2] ? hmTekst(f.instap[2]) : ''} <span class="klein">${f.instap[1].toFixed(5)}, ${f.instap[0].toFixed(5)}</span>` : '?'}</dd>
     <dt>Uitstap</dt><dd>${f.uitstap ? `${f.uitstap[2] ? hmTekst(f.uitstap[2]) : ''} <span class="klein">${f.uitstap[1].toFixed(5)}, ${f.uitstap[0].toFixed(5)}</span>` : '?'}</dd>
     ${f.ladders ? `<dt>Ladders</dt><dd>${f.ladders}</dd>` : ''}
+    ${f.eenrichting ? '<dt>Richting</dt><dd><span class="pil pil--warn">eenrichting</span> (deels) maar in één richting toegestaan volgens OSM, meestal alleen omhoog; de router houdt zich eraan</dd>' : ''}
   </dl>
-  <label class="veld"><span>Eigen graad (geldt op dit toestel, telt mee in routes en voorstellen)</span><select id="eigen-graad" data-sleutel="${esc(f.sleutel || '')}"><option value="">Graad uit OpenStreetMap</option>${[[0, 'A−'], [1, 'A'], [1.5, 'A/B'], [2, 'B'], [2.5, 'B/C'], [3, 'C'], [3.5, 'C/D'], [4, 'D'], [4.5, 'D/E'], [5, 'E'], [6, 'F']].map(([v, t]) => `<option value="${v}" ${eigen === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+  <label class="veld"><span>Eigen graad (geldt op dit toestel, telt mee in routes en voorstellen)</span><select id="eigen-graad" data-sleutel="${esc(f.sleutel || '')}"><option value="">Graad uit OpenStreetMap</option>${[[0, '0 (gezekerd)'], [1, 'A'], [1.5, 'A/B'], [2, 'B'], [2.5, 'B/C'], [3, 'C'], [3.5, 'C/D'], [4, 'D'], [4.5, 'D/E'], [5, 'E'], [6, 'F']].map(([v, t]) => `<option value="${v}" ${eigen === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
   <p class="klein">Instap = laagste, uitstap = hoogste uiteinde (benadering). Graden uit OpenStreetMap kunnen ontbreken of verouderd zijn; controleer de staat van de ferrata vooraf.</p>
   ${f.web ? `<p>${link(f.web, 'Website')}</p>` : ''}
   <p class="bron">OpenStreetMap${f.relatie ? ` · relatie ${esc(f.relatie)}` : ''}</p>`

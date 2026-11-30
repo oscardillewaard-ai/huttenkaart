@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { ferrataRang, ferrataLabel, ferrataLabelLang, sacCode, codeFerrata, rangVanCode, F_ONBEKEND, rangVanLetter } from '../public/js/graad.js'
 
 test('via_ferrata_scale 0–6 wordt A–F (Schall/Hüsler)', () => {
-  assert.equal(ferrataLabel(ferrataRang('0')), 'A−')
+  assert.equal(ferrataLabel(ferrataRang('0')), '0') // gezekerd pad
+  assert.equal(ferrataLabel(ferrataRang('0+')), '0+')
+  assert.equal(ferrataLabel(1.5), 'A/B')
   for (const [osm, letter] of [['1', 'A'], ['2', 'B'], ['3', 'C'], ['4', 'D'], ['5', 'E'], ['6', 'F']]) assert.equal(ferrataLabel(ferrataRang(osm)), letter, osm)
 })
 

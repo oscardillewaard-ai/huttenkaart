@@ -20,7 +20,7 @@ export function tegelsIn([w, s, e, n]) {
 // Exacte numerieke sleutel voor een knoop (lon 5°–17°, lat 43°–49,7° past in 53 bits); daarbuiten een tekst.
 export const knoopSleutel = (x, y) => (x >= 5e7 && x < 17e7 && y >= 43e7 && y < 43e7 + 67108864 ? (x - 5e7) * 67108864 + (y - 43e7) : `${x},${y}`)
 
-const KOLOMMEN = ['a', 'b', 'l', 'op', 'af', 'k', 's', 'f', 'fa', 'fr', 'gl', 'ld', 'n']
+const KOLOMMEN = ['a', 'b', 'l', 'op', 'af', 'k', 's', 'f', 'fa', 'fr', 'gl', 'ld', 'ow', 'n']
 
 /**
  * @param {object[]} tegels  geparste tegelbestanden
@@ -90,6 +90,7 @@ export function voegTegelsSamen(tegels, extra = []) {
       E.fr[d] = T.fr?.[e] ?? 0
       E.gl[d] = T.gl?.[e] ?? 0
       E.ld[d] = T.ld?.[e] ?? 0
+      E.ow[d] = T.ow?.[e] ?? 0
       E.n[d] = naamMap[T.n[e]]
       E.gs[d] = gOff + T.gs[e]
     }

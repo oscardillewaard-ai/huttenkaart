@@ -1,0 +1,66 @@
+{
+  "uitleg": "Gepubliceerde etappes van bestaande huttentochten, om de router mee te toetsen. Per etappe alle bronnen (getallen letterlijk van de pagina, opgehaald 30 nov 2026). 'omgekeerd': de bron beschrijft de etappe in de andere richting (alleen km telt dan mee). 'hm?': ongelabelde hoogtemeters (niet gebruikt). Profiel: zie 'profiel' per tocht; 'opmerking' voor varianten.",
+  "bronnen": {
+    "BAT-STUBAI": "https://bookatrekking.com/de/trek/stubaier-hohenweg-9-tage/",
+    "TIROL": "https://www.tirol.at/aktivitaeten/sport/wandern/wandertouren/stubaier-hoehenweg-etappe-1-starkenburger-huette-franz-senn-huette (en etappe-2 … etappe-7)",
+    "BAT-BERLIN": "https://bookatrekking.com/de/blog/berliner-hoehenweg",
+    "BERGWELTEN-BERLIN": "https://www.bergwelten.com/a/berliner-hoehenweg-in-8-etappen-durch-die-zillertaler-alpen",
+    "WIKIVOYAGE-BERLIN": "https://de.wikivoyage.org/wiki/Berliner_H%C3%B6henweg",
+    "BAT-SCHLERN": "https://bookatrekking.com/en/trek/intermediate-alpe-di-siusi-catinaccio-trek-4-days/",
+    "BAT-ROSEN4": "https://bookatrekking.com/en/trek/little-rosengarten-4-days/",
+    "BAT-ROSEN3": "https://bookatrekking.com/en/trek/kleiner-rosengarten-3-days/",
+    "MOONHONEY": "https://www.moonhoneytravel.com/europe/italy/dolomites/catinaccio-rosengarten-dolomites-trek",
+    "KOMOOT-DACHSTEIN": "https://www.komoot.com/collection/894497/dachstein-hut-loop-find-your-favorite-cabin-on-the-dachstein-massif",
+    "SALZKAMMERGUT": "https://dachstein.salzkammergut.at/en/oesterreich-angebot/detail/8095/dachstein-circuit-the-hut-tour.html",
+    "WIKIPEDIA-AV1": "https://en.wikipedia.org/wiki/Alta_Via_1",
+    "BAT-AV1": "https://bookatrekking.com/en/blog/alta-via-1"
+  },
+  "tochten": [
+    { "id": "stubai", "naam": "Stubaier Höhenweg", "profiel": { "modus": "wandel", "maxSac": 4 }, "etappes": [
+      { "van": "Starkenburger", "naar": "Franz.?Senn", "bronnen": [{ "b": "BAT-STUBAI", "km": 15.5, "op": 530, "af": 610, "u": 6.65 }, { "b": "TIROL", "km": 15.0, "op": 690, "af": 772, "u": 7.0 }] },
+      { "van": "Franz.?Senn", "naar": "Neue Regensburger", "bronnen": [{ "b": "BAT-STUBAI", "km": 9.2, "op": 600, "af": 480, "u": 4.57 }, { "b": "TIROL", "km": 9.0, "op": 603, "af": 468, "u": 4.0 }] },
+      { "van": "Neue Regensburger", "naar": "Dresdner", "bronnen": [{ "b": "BAT-STUBAI", "km": 13.5, "op": 930, "af": 910, "u": 6.55 }, { "b": "TIROL", "km": 13.0, "op": 1033, "af": 1008, "u": 7.0 }], "opmerking": "over de Grawagrubennieder" },
+      { "van": "Dresdner", "naar": "Sulzenau", "bronnen": [{ "b": "BAT-STUBAI", "km": 5.2, "op": 410, "af": 510, "u": 2.85 }, { "b": "TIROL", "km": 5.0, "op": 419, "af": 534, "u": 3.0 }], "opmerking": "over het Peiljoch" },
+      { "van": "Sulzenau", "naar": "N[üu]rnberger", "bronnen": [{ "b": "BAT-STUBAI", "km": 4.5, "op": 440, "af": 340, "u": 2.78 }, { "b": "TIROL", "km": 4.4, "op": 461, "af": 364, "u": 4.0 }], "opmerking": "over het Niederl" },
+      { "van": "N[üu]rnberger", "naar": "Bremer", "bronnen": [{ "b": "BAT-STUBAI", "km": 5.8, "op": 540, "af": 410, "u": 3.22 }, { "b": "TIROL", "km": 6.0, "op": 642, "af": 516, "u": 4.0 }] },
+      { "van": "Bremer", "naar": "Innsbrucker", "bronnen": [{ "b": "BAT-STUBAI", "km": 10.4, "op": 680, "af": 730, "u": 5.55 }, { "b": "TIROL", "km": 9.5, "op": 839, "af": 886, "u": 7.0 }] }
+    ] },
+    { "id": "berliner", "naam": "Berliner Höhenweg", "profiel": { "modus": "wandel", "maxSac": 4 }, "etappes": [
+      { "van": "Karl.von.Edel|Edelh", "naar": "Kasseler", "bronnen": [{ "b": "BAT-BERLIN", "km": 13.1, "op": 540, "u": 6.0 }, { "b": "BERGWELTEN-BERLIN", "km": 12.6, "omgekeerd": true }] },
+      { "van": "Kasseler", "naar": "Greizer", "bronnen": [{ "b": "BAT-BERLIN", "km": 9.8, "op": 670, "u": 5.0 }, { "b": "BERGWELTEN-BERLIN", "km": 9.7, "omgekeerd": true }, { "b": "WIKIVOYAGE-BERLIN", "u": 4.5 }], "opmerking": "Lapenscharte" },
+      { "van": "Greizer", "naar": "Berliner H", "bronnen": [{ "b": "BAT-BERLIN", "km": 10.8, "op": 1010, "af": 400, "u": 6.5 }, { "b": "BERGWELTEN-BERLIN", "km": 8.8, "omgekeerd": true }, { "b": "WIKIVOYAGE-BERLIN", "u": 5.5 }], "opmerking": "Mörchenscharte" },
+      { "van": "Berliner H", "naar": "Furtschagl", "bronnen": [{ "b": "BAT-BERLIN", "km": 8.7, "op": 1080, "u": 5.5 }, { "b": "BERGWELTEN-BERLIN", "km": 8.0, "omgekeerd": true }, { "b": "WIKIVOYAGE-BERLIN", "u": 5.0 }], "opmerking": "Schönbichler Scharte 3060 m" },
+      { "van": "Furtschagl", "naar": "Friesenberg", "bronnen": [{ "b": "BAT-BERLIN", "km": 18.5, "op": 1050, "u": 7.5 }, { "b": "BERGWELTEN-BERLIN", "km": 13.8, "omgekeerd": true }, { "b": "WIKIVOYAGE-BERLIN", "u": 5.5 }], "opmerking": "via Schlegeisspeicher en Olpererhütte; bronnen verschillen sterk in km" },
+      { "van": "Friesenberg", "naar": "Gamsh", "bronnen": [{ "b": "BAT-BERLIN", "km": 16.6, "op": 560, "u": 6.5 }, { "b": "BERGWELTEN-BERLIN", "km": 14.0, "omgekeerd": true }] }
+    ] },
+    { "id": "rosengarten", "naam": "Rosengarten / Schlern (bookatrekking, Moon Honey)", "profiel": { "modus": "wandel", "maxSac": 4 }, "etappes": [
+      { "van": "Schlernhaus", "naar": "Plattkofel|Sasso Piatto", "bronnen": [{ "b": "BAT-SCHLERN", "km": 12.0, "op": 460, "af": 590, "u": 4.75 }], "opmerking": "via Roterdspitze en Palaciakamm" },
+      { "van": "Plattkofel|Sasso Piatto", "naar": "Antermoia", "bronnen": [{ "b": "BAT-SCHLERN", "km": 8.39, "op": 660, "af": 470, "u": 4.0 }] },
+      { "van": "K[öo]lner", "naar": "Roda di Va", "bronnen": [{ "b": "BAT-ROSEN4", "km": 5.4, "op": 160, "af": 200, "u": 2.5 }] },
+      { "van": "Roda di Va", "naar": "Vajolet", "bronnen": [{ "b": "BAT-ROSEN4", "km": 8.8, "op": 430, "af": 480, "u": 3.75 }], "opmerking": "via Malga Vael en Rifugio Preuss" },
+      { "van": "Vajolet", "naar": "Grasleitenh", "bronnen": [{ "b": "BAT-ROSEN4", "km": 4.2, "op": 360, "af": 430, "u": 2.75 }], "opmerking": "via Passo Principe" },
+      { "van": "K[öo]lner", "naar": "Vajolet", "bronnen": [{ "b": "BAT-ROSEN3", "km": 4.0, "op": 340, "af": 440, "u": 2.75 }], "opmerking": "via Passo delle Coronelle (T3 met kabels)" },
+      { "van": "Vajolet", "naar": "Negritella", "bronnen": [{ "b": "BAT-ROSEN3", "km": 4.9, "op": 120, "af": 370, "u": 1.92 }] },
+      { "van": "Negritella", "naar": "K[öo]lner", "bronnen": [{ "b": "BAT-ROSEN3", "km": 6.3, "op": 700, "af": 350, "u": 4.25 }] },
+      { "van": "Gartlh|Re Alberto", "naar": "Tierser Alpl|Alpe di Tires", "bronnen": [{ "b": "MOONHONEY", "km": 6.4, "op": 595, "af": 753, "u": 3.5 }], "opmerking": "via Vajolet, Passo Principe, Molignonpass" },
+      { "van": "Paolina", "naar": "Gartlh|Re Alberto", "profiel": { "modus": "combi", "maxFerrata": 3, "maxSac": 4 }, "ferrata": "Santner", "bronnen": [{ "b": "MOONHONEY", "km": 6.3, "op": 735, "af": 259, "u": 3.5 }], "opmerking": "via Kölner Hütte en de Santner Klettersteig" }
+    ] },
+    { "id": "dachstein", "naam": "Dachstein (komoot-hutroute, Salzkammergut)", "profiel": { "modus": "wandel", "maxSac": 4 }, "etappes": [
+      { "van": "Austriah", "naar": "Guttenberg", "bronnen": [{ "b": "KOMOOT-DACHSTEIN", "km": 7.15, "op": 890, "af": 400, "u": 4.1 }] },
+      { "van": "Guttenberg", "naar": "Simonyh", "bronnen": [{ "b": "KOMOOT-DACHSTEIN", "km": 15.3, "op": 560, "af": 500, "u": 6.2 }] },
+      { "van": "Simonyh", "naar": "Adamek", "bronnen": [{ "b": "KOMOOT-DACHSTEIN", "km": 7.14, "op": 360, "af": 370, "u": 4.23 }] },
+      { "van": "Adamek", "naar": "Austriah", "bronnen": [{ "b": "KOMOOT-DACHSTEIN", "km": 11.4, "op": 500, "af": 1060, "u": 6.0 }] },
+      { "van": "Hofp[üu]rgl", "naar": "S[üu]dwandh", "bronnen": [{ "b": "SALZKAMMERGUT", "km": 11, "op": 850, "af": 860, "u": 5.5 }] },
+      { "van": "Guttenberg", "naar": "Wiesberg", "bronnen": [{ "b": "SALZKAMMERGUT", "km": 16, "op": 185, "af": 466, "u": 5.0 }] }
+    ] },
+    { "id": "av1", "naam": "Alta Via 1 (Dolomieten)", "profiel": { "modus": "wandel", "maxSac": 4 }, "etappes": [
+      { "van": "Biella", "naar": "Rifugio Fanes|^Fanesh", "bronnen": [{ "b": "WIKIPEDIA-AV1", "op": 565, "u": 4.5 }] },
+      { "van": "Rifugio Fanes|^Fanesh", "naar": "Lagazuoi", "bronnen": [{ "b": "WIKIPEDIA-AV1", "op": 1070, "u": 5.0 }] },
+      { "van": "Lagazuoi", "naar": "Nuvolau", "bronnen": [{ "b": "WIKIPEDIA-AV1", "op": 635, "u": 5.5 }] },
+      { "van": "Pederü|Pederu", "naar": "Scotoni", "bronnen": [{ "b": "BAT-AV1", "km": 15.8, "op": 980 }] },
+      { "van": "Scotoni", "naar": "Scoiattoli", "bronnen": [{ "b": "BAT-AV1", "km": 12.2, "op": 900 }] },
+      { "van": "Vazzoler", "naar": "Carestiato", "bronnen": [{ "b": "BAT-AV1", "km": 9.2, "op": 640 }, { "b": "WIKIPEDIA-AV1", "op": 550, "u": 4.0 }] },
+      { "van": "Carestiato", "naar": "Pramper", "bronnen": [{ "b": "BAT-AV1", "km": 13.6, "op": 500 }, { "b": "WIKIPEDIA-AV1", "op": 450, "u": 5.0 }] }
+    ] }
+  ]
+}

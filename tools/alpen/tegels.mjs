@@ -2,7 +2,7 @@
 //   node tools/alpen/tegels.mjs [--bbox w,s,e,n] [--tegels x24y11,x25y11] [--werkers 4]
 // Zonder keuze: alle tegels binnen de Alpengrens. Schrijft public/data/alpen/t/<tegel>.json en
 // tmp/alpen/snap/<tegel>.json (welk punt aan welke knoop hangt), plus ferrata-cijfers per tegel.
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fork } from 'node:child_process'
@@ -31,10 +31,13 @@ async function tegelLijst() {
   return lijst.sort()
 }
 
-async function werker(tegels) {
+async function werker(tegels, fase = 2) {
   const ing = JSON.parse(await readFile(join(TMP, 'ingedeeld.json'), 'utf8'))
   const { vanWeg } = JSON.parse(await readFile(join(TMP, 'ferratas-ruw.json'), 'utf8'))
   const ferrataVanWeg = new Map(Object.entries(vanWeg).map(([k, v]) => [Number(k), v]))
+  // Alleen voor een extractie van vóór v3.1 (zonder oneway in de NDJSON): eenrichtingstags uit eenrichting.py
+  const eenrichtingPad = join(TMP, 'eenrichting.json')
+  const extraTags = existsSync(eenrichtingPad) ? JSON.parse(await readFile(eenrichtingPad, 'utf8')) : {}
   const gl = []
   for await (const g of ndjson(join(TMP, 'gletsjers.ndjson'))) {
     let w = 180, s = 90, e = -180, n = -90
@@ -58,16 +61,30 @@ async function werker(tegels) {
   const dem = new Dem({ z: 13, max: 700 })
   await mkdir(join(UIT, 't'), { recursive: true })
   await mkdir(join(TMP, 'snap'), { recursive: true })
+  // Fase 2: alle knip-punten (OSM-knoop-id's) uit fase 1
+  let vasteKnopen = null
+  if (fase === 2 && existsSync(join(TMP, 'snapknopen'))) {
+    vasteKnopen = new Set()
+    for (const f of await readdir(join(TMP, 'snapknopen'))) for (const k of JSON.parse(await readFile(join(TMP, 'snapknopen', f), 'utf8'))) vasteKnopen.add(k)
+  }
+  await mkdir(join(TMP, 'snapknopen'), { recursive: true })
   for (const naam of tegels) {
     const t0 = Date.now()
+    if (fase === 1) {
+      const wegen = []
+      for await (const w of ndjson(join(TMP, 'wegen', `${naam}.ndjson`))) wegen.push(w)
+      const { snap } = bouwTegel({ wegen, bbox: tegelBbox(...leesTegelNaam(naam)), dem: null, snapPunten: perTegel.get(naam) || [], ferrataVanWeg, alleenSnap: true })
+      await writeFile(join(TMP, 'snapknopen', `${naam}.json`), JSON.stringify([...snap.values()].map((v) => v.knoop)))
+      continue
+    }
     const [x, y] = leesTegelNaam(naam)
     const bbox = tegelBbox(x, y)
     const groot = [bbox[0] - MARGE, bbox[1] - MARGE, bbox[2] + MARGE, bbox[3] + MARGE]
     const wegen = []
-    for await (const w of ndjson(join(TMP, 'wegen', `${naam}.ndjson`))) wegen.push(w)
+    for await (const w of ndjson(join(TMP, 'wegen', `${naam}.ndjson`))) { const x = extraTags[w.id]; if (x) Object.assign(w.t, x); wegen.push(w) }
     await dem.laad(groot)
     const gletsjers = new Gletsjers(gl.filter((g) => g.b[2] >= groot[0] && g.b[0] <= groot[2] && g.b[3] >= groot[1] && g.b[1] <= groot[3]))
-    const { graaf, snap, stats } = bouwTegel({ wegen, bbox, dem, snapPunten: perTegel.get(naam) || [], gletsjers, ferrataVanWeg })
+    const { graaf, snap, stats } = bouwTegel({ wegen, bbox, dem, snapPunten: perTegel.get(naam) || [], gletsjers, ferrataVanWeg, vasteKnopen })
     await writeFile(join(UIT, 't', `${naam}.json`), JSON.stringify({ v: 2, tegel: naam, bbox, ...graaf }))
     // Ferrata-cijfers van deze tegel (worden in afronden.mjs opgeteld)
     const fer = {}
@@ -92,17 +109,20 @@ async function werker(tegels) {
 }
 
 if (process.argv.includes('--werker')) {
-  await werker(JSON.parse(process.argv[process.argv.indexOf('--werker') + 1]))
+  await werker(JSON.parse(process.argv[process.argv.indexOf('--werker') + 1]), Number(process.argv[process.argv.indexOf('--werker') + 2] || 2))
 } else {
   const lijst = await tegelLijst()
   const n = Math.max(1, Math.min(Number(arg('--werkers') || cpus().length), lijst.length))
   console.log(`${lijst.length} tegels, ${n} werkers`)
   // Om de beurt verdelen, zodat dichte (trage) tegels over de werkers gespreid worden.
   const delen = Array.from({ length: n }, (_, i) => lijst.filter((_, j) => j % n === i))
-  const klaar = delen.map((d) => new Promise((ok, fout) => {
-    const p = fork(import.meta.filename, ['--werker', JSON.stringify(d)], { execArgv: ['--max-old-space-size=3500'] })
+  // Fase 1: per tegel bepalen aan welke OSM-knoop elk punt hangt; fase 2: de graaf, met alle knip-punten
+  const draai = (fase) => Promise.all(delen.map((d) => new Promise((ok, fout) => {
+    const p = fork(import.meta.filename, ['--werker', JSON.stringify(d), String(fase)], { execArgv: ['--max-old-space-size=3500'] })
     p.on('exit', (c) => (c === 0 ? ok() : fout(new Error(`werker stopte met ${c}`))))
-  }))
-  await Promise.all(klaar)
+  })))
+  if (!arg('--tegels') && !arg('--bbox')) await rm(join(TMP, 'snapknopen'), { recursive: true, force: true })
+  await draai(1)
+  await draai(2)
   if (!existsSync(join(UIT, 't'))) throw new Error('geen tegels gebouwd')
 }

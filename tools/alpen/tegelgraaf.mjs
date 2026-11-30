@@ -28,6 +28,19 @@ export function looptJa(t) {
 
 export const isFerrataWeg = (t) => t.highway === 'via_ferrata' || t.via_ferrata_scale !== undefined
 
+/**
+ * Eenrichting voor wandelaars: 1 = alleen in de richting van de way, -1 = alleen tegen de richting in, 0 = beide.
+ * `oneway:foot` gaat altijd voor. Gewone `oneway` geldt alleen op paden, trappen, ladders en ferrata's: op wegen en
+ * tracks gaat die over auto's, niet over voetgangers. (Veel klettersteigen zijn alleen omhoog toegestaan.)
+ */
+export function eenrichting(t) {
+  const waarde = t['oneway:foot'] ?? (['path', 'footway', 'steps', 'via_ferrata', 'ladder', 'bridleway', 'pedestrian'].includes(t.highway) || t.via_ferrata_scale !== undefined ? t.oneway : undefined)
+  if (waarde == null) return 0
+  if (/^(yes|true|1)$/i.test(waarde)) return 1
+  if (waarde === '-1' || /^reverse$/i.test(waarde)) return -1
+  return 0
+}
+
 class UnionFind {
   constructor() { this.ouder = new Map() }
   vind(a) {
@@ -92,7 +105,7 @@ export class Gletsjers {
  * @param {Gletsjers} inv.gletsjers
  * @param {Map<number,{i:number, rang:number|null, afgeleid:number|null}>} inv.ferrataVanWeg  OSM-way-id → ferrata
  */
-export function bouwTegel({ wegen: ruw, bbox, dem, snapPunten = [], gletsjers, ferrataVanWeg = new Map() }) {
+export function bouwTegel({ wegen: ruw, bbox, dem, snapPunten = [], gletsjers, ferrataVanWeg = new Map(), vasteKnopen = null, alleenSnap = false }) {
   const [W, S, E, N] = bbox
   const inKern = (p) => p[0] >= W && p[0] < E && p[1] >= S && p[1] < N
 
@@ -116,6 +129,7 @@ export function bouwTegel({ wegen: ruw, bbox, dem, snapPunten = [], gletsjers, f
       fa: fv?.afgeleid != null ? codeFerrata(fv.afgeleid) : 0, // graad van de rest van deze ferrata, alleen voor opt-in
       fr: fv ? fv.i + 1 : 0,
       ld: t.highway === 'ladder' || t.ladder === 'yes' ? 1 : 0,
+      ow: eenrichting(t),
     })
   }
 
@@ -162,10 +176,15 @@ export function bouwTegel({ wegen: ruw, bbox, dem, snapPunten = [], gletsjers, f
       if (!beste || score < beste.score) beste = { score, d, key: w.keys[i], x: w.xi[i], y: w.yi[i] }
     }
     if (beste) {
-      snap.set(p.id, { x: beste.x, y: beste.y, d: Math.round(beste.d) })
+      snap.set(p.id, { x: beste.x, y: beste.y, d: Math.round(beste.d), knoop: beste.key })
       vastKeys.add(beste.key)
     }
   }
+
+  if (alleenSnap) return { snap }
+  // Knip-punten van punten uit ándere tegels (fase 1 van tegels.mjs) ook hier: zo knipt elke tegel een pad op
+  // dezelfde plekken en ontstaan er langs tegelgrenzen geen dubbele, verschillend geknipte bogen.
+  if (vasteKnopen) for (const w of wegen) for (const k of w.keys) if (vasteKnopen.has(k)) vastKeys.add(k)
 
   // 4. Bogen maken: knippen bij kruisingen, uiteinden en gesnapte punten; alleen bogen van deze tegel houden
   const boogjes = []
@@ -198,7 +217,8 @@ export function bouwTegel({ wegen: ruw, bbox, dem, snapPunten = [], gletsjers, f
   }
   const snapComp = new Set([...vastKeys].map((k) => uf.vind(k)))
 
-  // 6. Uitvoer
+  // 6. Uitvoer (snap zonder de interne knoop-id)
+  for (const [k, v] of snap) snap.set(k, { x: v.x, y: v.y, d: v.d })
   const knoopIdx = new Map()
   const nodes = { x: [], y: [], e: [] }
   const knoop = (w, i) => {
@@ -215,7 +235,7 @@ export function bouwTegel({ wegen: ruw, bbox, dem, snapPunten = [], gletsjers, f
   }
   const namen = ['']
   const naamIdx = new Map([['', 0]])
-  const kol = { a: [], b: [], l: [], op: [], af: [], k: [], s: [], f: [], fa: [], fr: [], gl: [], ld: [], n: [], gs: [0], gx: [], gy: [], ge: [] }
+  const kol = { a: [], b: [], l: [], op: [], af: [], k: [], s: [], f: [], fa: [], fr: [], gl: [], ld: [], ow: [], n: [], gs: [0], gx: [], gy: [], ge: [] }
   let vx = 0
   let vy = 0
   let weg = 0
@@ -243,6 +263,7 @@ export function bouwTegel({ wegen: ruw, bbox, dem, snapPunten = [], gletsjers, f
     kol.fr.push(b.w.fr)
     kol.gl.push(gletsjers ? gletsjers.meters(pts) : 0)
     kol.ld.push(b.w.ld)
+    kol.ow.push(b.w.ow) // boog loopt in de richting van de way (a = eerder punt)
     kol.n.push(naamIdx.get(naam))
     // tussenpunten: vereenvoudigd (3 m), met hoogte op elk punt; stappen ×1e5 ten opzichte van het vorige punt
     for (const p of vereenvoudig(pts, 3).slice(1, -1)) {

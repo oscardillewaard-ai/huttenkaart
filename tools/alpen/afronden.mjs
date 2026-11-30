@@ -57,7 +57,7 @@ const fers = ferratas.map((f) => {
     hm: c && Number.isFinite(c.max) ? Math.round(c.max - c.min) : null,
     instap: c?.minP ? [r5(c.minP[0]), r5(c.minP[1]), Math.round(c.min)] : f.uiteinden[0] ? [r5(f.uiteinden[0][0]), r5(f.uiteinden[0][1]), null] : null,
     uitstap: c?.maxP ? [r5(c.maxP[0]), r5(c.maxP[1]), Math.round(c.max)] : f.uiteinden[1] ? [r5(f.uiteinden[1][0]), r5(f.uiteinden[1][1]), null] : null,
-    ladders: c?.ld || 0, bbox: f.bbox, relatie: f.relatie, wikidata: f.wikidata, web: f.web, inGraaf: !!c,
+    ladders: c?.ld || 0, eenrichting: !!f.eenrichting, bbox: f.bbox, relatie: f.relatie, wikidata: f.wikidata, web: f.web, inGraaf: !!c,
   }
 })
 await writeFile(join(UIT, 'ferratas.json'), JSON.stringify({ v: 2, gebouwd: vandaag, ferratas: fers }))

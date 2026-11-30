@@ -165,6 +165,7 @@ export const STANDAARD_PROFIEL = Object.freeze({
   // binnen je limiet valt; gemarkeerd) of 'ja' (altijd, met waarschuwing). Regel: onbekend blijft onbekend.
   onbekendFerrata: 'nee',
   gletsjer: false, // gletsjeroversteken toestaan (vergt ervaring en uitrusting)
+  gezekerd: true, // gezekerde passages (OSM via_ferrata_scale=0: kabel als leuning, geen klettersteigset) mogen, vanaf T3
   wegen: true, // over wegen mag, tegen een kleine straf
   liften: false, // kabelbanen/stoeltjesliften gebruiken (zomerbedrijf altijd zelf controleren)
   ferrataVoorkeur: 0.75, // < 1: ferrata-stukken tellen "korter" mee, zodat de router ze eerder kiest
@@ -173,10 +174,16 @@ export const STANDAARD_PROFIEL = Object.freeze({
 
 const onbekendStand = (p) => (p.onbekendFerrata === true ? 'ja' : p.onbekendFerrata === false || p.onbekendFerrata == null ? 'nee' : p.onbekendFerrata)
 
-export const profielSleutel = (p) => JSON.stringify([p.modus, p.maxFerrata, p.maxSac, onbekendStand(p), !!p.gletsjer, p.wegen, !!p.liften, p.ferrataVoorkeur, p.tempo])
+export const profielSleutel = (p) => JSON.stringify([p.modus, p.maxFerrata, p.maxSac, onbekendStand(p), !!p.gletsjer, p.wegen, !!p.liften, p.gezekerd !== false, p.ferrataVoorkeur, p.tempo])
+
+/** Een 'ferrata' met graad 0 is in OSM een gezekerd wandelpad (kabels als leuning, geen klettersteigset nodig). */
+export const isGezekerd = (g, e) => g.E.f[e] === 1 || g.E.f[e] === 2 // graad 0 of 0+
 
 export const LIFT = 7
 export const LIFT_WACHT_MIN = 10 // wachten/kaartje kopen, per rit (aanname)
+
+/** Mag deze boog in deze looprichting (code) belopen worden? (eenrichting, bijv. klettersteig alleen omhoog) */
+export const richtingToegestaan = (g, code) => { const ow = g.E.ow ? g.E.ow[code >> 1] : 0; return ow === 0 || (ow === 1) === ((code & 1) === 0) }
 
 const GLETSJER_DREMPEL_M = 25 // korter stukje "gletsjer" is meestal een randfout in de kaart
 
@@ -197,6 +204,8 @@ export function boogToegestaan(g, e, p) {
   if (g.E.k[e] === LIFT) return !!p.liften
   if (!p.gletsjer && g.E.gl && g.E.gl[e] > GLETSJER_DREMPEL_M) return false
   const f = g.E.f[e]
+  // Gezekerd pad (graad 0 vanaf T3, 0+ vanaf T4): telt als wandelen, geen echte ferrata
+  if ((f === 1 && p.maxSac >= 3) || (f === 2 && p.maxSac >= 4)) { if (p.gezekerd !== false) return true }
   if (f) {
     if (p.modus === 'wandel' || p.maxFerrata == null) return false
     // Voor een ferrata beslist de ferrata-graad, niet de T-graad: ferrata's zijn in OSM vaak T4–T6
@@ -237,8 +246,10 @@ export function kostenVoor(g, p) {
     }
     const kl = g.E.k[e]
     const straf = g.E.f[e] ? p.ferrataVoorkeur : kl === 4 ? 1.6 : kl === 3 ? 1.15 : kl === 2 ? 1.1 : 1
-    k[e * 2] = boogUren(g, e * 2, p) * straf
-    k[e * 2 + 1] = boogUren(g, e * 2 + 1, p) * straf
+    // Eenrichting (bijv. een klettersteig die alleen omhoog mag): de andere richting is verboden.
+    const ow = g.E.ow ? g.E.ow[e] : 0
+    k[e * 2] = ow === -1 ? Infinity : boogUren(g, e * 2, p) * straf
+    k[e * 2 + 1] = ow === 1 ? Infinity : boogUren(g, e * 2 + 1, p) * straf
   }
   if (g._kostenCache.size > 6) g._kostenCache.clear()
   g._kostenCache.set(sleutel, k)

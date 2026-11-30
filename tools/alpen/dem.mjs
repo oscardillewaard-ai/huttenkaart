@@ -110,11 +110,13 @@ export class Dem {
 }
 
 /**
- * Omhoog en omlaag langs een lijn [[lon, lat], …] in hele meters. Elke ~20 m een hoogte (de tegel is ~13 m), glad
- * over 3 punten, en alleen stappen boven een drempel van 3 m tellen, zodat ruis geen "gratis" hoogtemeters geeft.
+ * Omhoog en omlaag langs een lijn [[lon, lat], …] in hele meters. Elke ~20 m een hoogte (de tegel is ~13 m), een
+ * voortschrijdend gemiddelde over 7 punten (~140 m) en pas tellen boven een drempel van 5 m, zodat ruis (ook
+ * boomkruinen in het oppervlaktemodel) geen "gratis" hoogtemeters geeft. Afgesteld tegen gepubliceerde etappes
+ * (tools/valideer/, docs/VALIDATIE.md): gemiddelde afwijking 23 % → 16 %, scheefheid +19 % → +5 %.
  * Punten zonder hoogte (buiten de tegels) worden overgeslagen in plaats van NaN te geven.
  */
-export function omhoogOmlaag(dem, lijn, afstandFn, stap = 20, drempel = 3) {
+export function omhoogOmlaag(dem, lijn, afstandFn, stap = 20, drempel = 5, venster = 7) {
   const reeks = []
   const neem = (lon, lat) => {
     const h = dem.hoogte(lon, lat)
@@ -128,7 +130,16 @@ export function omhoogOmlaag(dem, lijn, afstandFn, stap = 20, drempel = 3) {
     for (let k = 1; k <= n; k++) neem(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n)
   }
   if (reeks.length < 2) return [0, 0]
-  const v = reeks.map((h, i) => ((reeks[i - 1] ?? h) + h + (reeks[i + 1] ?? h)) / 3)
+  const half = Math.floor(venster / 2)
+  const v = reeks.map((_, i) => {
+    let som = 0
+    let n = 0
+    for (let j = Math.max(0, i - half); j <= Math.min(reeks.length - 1, i + half); j++) { som += reeks[j]; n++ }
+    return som / n
+  })
+  // Het eerste en laatste punt blijven de echte hoogte, zodat het netto verschil (eind − begin) klopt
+  v[0] = reeks[0]
+  v[v.length - 1] = reeks.at(-1)
   let op = 0
   let af = 0
   let anker = v[0]
@@ -136,5 +147,9 @@ export function omhoogOmlaag(dem, lijn, afstandFn, stap = 20, drempel = 3) {
     if (h - anker >= drempel) { op += h - anker; anker = h }
     else if (anker - h >= drempel) { af += anker - h; anker = h }
   }
+  // Rest boven/onder het laatste anker meenemen (anders verdwijnen korte bogen met < 5 m verschil helemaal)
+  const rest = v.at(-1) - anker
+  if (rest > 0) op += rest
+  else af -= rest
   return [Math.round(op), Math.round(af)]
 }

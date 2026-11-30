@@ -108,7 +108,7 @@ function leesFormulier() {
   const g = (k) => f.get(k)
   const o = schoonOpties({ ...S.apparaat.opties, dagen: +g('dagen'), maxUurPerDag: +g('maxUurPerDag'), maxHmPerDag: +g('maxHmPerDag'), maxHoogte: +g('maxHoogte'), vorm: g('vorm'), onbemand: !!g('onbemand'), van: g('van') || null, regio: g('regio') === '_start' ? S.apparaat.opties.regio : g('regio') })
   const modus = g('modus')
-  const p = schoonProfiel({ ...S.apparaat.profiel, modus, maxFerrata: modus === 'wandel' ? null : +(g('maxFerrata') ?? 3), maxSac: +g('maxSac'), liften: !!g('liften'), gletsjer: !!g('gletsjer'), onbekendFerrata: g('onbekendFerrata') || 'nee', tempo: +g('tempo') || 1 })
+  const p = schoonProfiel({ ...S.apparaat.profiel, modus, maxFerrata: modus === 'wandel' ? null : +(g('maxFerrata') ?? 3), maxSac: +g('maxSac'), liften: !!g('liften'), gletsjer: !!g('gletsjer'), gezekerd: !!g('gezekerd'), onbekendFerrata: g('onbekendFerrata') || 'nee', tempo: +g('tempo') || 1 })
   if (modus !== 'wandel' && p.maxFerrata == null) p.maxFerrata = 3
   return { o, p, regioKeuze: g('regio') }
 }

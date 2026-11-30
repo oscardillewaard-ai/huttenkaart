@@ -235,6 +235,7 @@ export function dagtochten(g, hut, p, { maxUren = 9 } = {}) {
   const terug = dijkstra(g, kosten, [{ n: hut.n }], { max: maxUren * 1.3, terug: true })
   const uit = []
   for (const gr of ferrataTrajecten(g, ALLE_FERRATA)) {
+    if (gr.rang != null && gr.rang < 1 && !gr.onbekend) continue // gezekerd pad (0 / 0+), geen ferrata-dagtocht
     let beste = null
     for (const [sl, t] of gr.trajecten) {
       const [a, b] = sl.split('>').map(Number)

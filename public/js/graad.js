@@ -36,10 +36,12 @@ export function ferrataRang(waarde) {
   return Math.max(...delen)
 }
 
-/** Rang → "C", "B/C", "A−" … (halve stappen als "B/C"). */
+/** Rang → "C", "B/C", "0", "0+" … (halve stappen als "B/C"). */
 export function ferrataLabel(rang) {
   if (rang == null) return 'onbekend'
-  if (rang <= 0) return 'A−'
+  // 0 en 0+ zijn in OSM gezekerde paden (kabel als leuning, meestal geen klettersteigset nodig), lichter dan A
+  if (rang <= 0) return '0'
+  if (rang < 1) return '0+'
   const lo = Math.floor(rang)
   if (rang === lo) return LETTERS[lo - 1]
   return `${LETTERS[lo - 1] ?? 'A'}/${LETTERS[lo] ?? 'F'}`
@@ -48,6 +50,7 @@ export function ferrataLabel(rang) {
 /** "C (K3)": letter plus de K-schaal van het Alpenverein. */
 export function ferrataLabelLang(rang) {
   if (rang == null) return 'graad onbekend'
+  if (rang < 1) return `${ferrataLabel(rang)} (gezekerd pad)`
   const k = Number.isInteger(rang) ? `K${rang}` : `K${Math.floor(rang)}–K${Math.ceil(rang)}`
   return `${ferrataLabel(rang)} (${k})`
 }

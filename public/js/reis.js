@@ -72,6 +72,8 @@ export function topUitstappen(g, bron, toppen, p, { maxUren = 4, aantal = 3, min
   const prof = { ...p, liften: false }
   const kosten = kostenVoor(g, prof)
   const heen = dijkstra(g, kosten, bron.map((n) => ({ n })), { max: maxUren })
+  // Terug apart uitrekenen (niet het heenpad omdraaien): een klettersteig kan eenrichtingsverkeer zijn.
+  const terugZoek = dijkstra(g, kosten, bron.map((n) => ({ n })), { max: maxUren * 1.5, terug: true })
   const uit = []
   for (const t of toppen) {
     if (t.n == null || t.n < 0 || !Number.isFinite(heen.dist[t.n])) continue
@@ -80,12 +82,12 @@ export function topUitstappen(g, bron, toppen, p, { maxUren = 4, aantal = 3, min
     if (!codes.length) continue
     const s = padStats(g, codes, prof, { extraM: t.gd || 0 })
     if (s.op < minWinst) continue
-    // terug over hetzelfde pad: omgekeerde codes
-    const terug = padStats(g, codes.slice().reverse().map((c) => c ^ 1), prof)
+    if (!Number.isFinite(terugZoek.dist[t.n])) continue
+    const terug = padStats(g, padNaar(g, terugZoek.prev, t.n, true), prof, { extraM: t.gd || 0 })
     const rondUren = s.uren + terug.uren
     if (rondUren > maxUren * 2) continue
     const score = (t.prominent ? 2 : 0) + s.op / 400 + (t.hoogte || 0) / 3000 - rondUren / 3
-    uit.push({ id: t.id, naam: t.naam, hoogte: t.hoogte, lon: t.lon, lat: t.lat, heenUren: s.uren, rondUren, op: s.op, maxSac: s.maxSac, maxFerrata: s.maxFerrata, ferrata: s.ferrata, score })
+    uit.push({ id: t.id, naam: t.naam, hoogte: t.hoogte, lon: t.lon, lat: t.lat, heenUren: s.uren, rondUren, op: s.op + terug.op, maxSac: s.maxSac, maxFerrata: s.maxFerrata, ferrata: s.ferrata, score })
   }
   return uit.sort((a, b) => b.score - a.score).slice(0, aantal)
 }

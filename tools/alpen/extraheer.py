@@ -33,7 +33,8 @@ WEG_SOORTEN = {
     'via_ferrata', 'bridleway', 'cycleway', 'pedestrian', 'living_street', 'service', 'ladder',
 }
 WEG_TAGS = ('highway', 'name', 'ref', 'sac_scale', 'via_ferrata_scale', 'trail_visibility', 'foot', 'access', 'area',
-            'service', 'footway', 'ladder', 'bridge', 'tunnel', 'via_ferrata', 'climbing', 'safety_rope', 'check_date')
+            'service', 'footway', 'ladder', 'bridge', 'tunnel', 'via_ferrata', 'climbing', 'safety_rope', 'check_date',
+            'oneway', 'oneway:foot', 'incline')
 LIFT_SOORTEN = {'cable_car', 'gondola', 'chair_lift', 'mixed_lift', 'funicular'}
 
 
