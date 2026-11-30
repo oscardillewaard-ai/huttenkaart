@@ -5,6 +5,7 @@ import { hmTekst, kmTekst, tijdTekst } from './tijd.js'
 import { profielSvg } from './profielgrafiek.js'
 import { BRONNEN, GLETSJER_ADVIES } from './seizoen.js'
 import { TRANSITOUS_BRON } from './terugweg.js'
+import { LANDNAAM } from './regios.js'
 
 export const esc = (s) => String(s ?? '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' })[c])
 const url = (u) => (/^https?:\/\//i.test(u || '') ? esc(u) : `https://${esc(u)}`)
@@ -41,13 +42,40 @@ export function graadPillen(s) {
 // ---------------- Plannen ----------------
 const keuze = (naam, waarde, opties) => `<div class="keuze" role="radiogroup">${opties.map(([w, t]) => `<label><input type="radio" name="${naam}" value="${w}" ${String(w) === String(waarde) ? 'checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div>`
 
-export function planFormulier({ opties, profiel, regios, start, bezig, aantalVoorstellen = 0 }) {
+const getalNL = (x) => Number(x).toLocaleString('nl-NL', { maximumFractionDigits: 1 })
+const graadTekst = (g) => [g.ab && `${g.ab}× A–B`, g.c && `${g.c}× C`, g.d && `${g.d}× D+`, g.onbekend && `${g.onbekend}× graad onbekend`].filter(Boolean).join(', ')
+
+/** Korte gebiedsinfo voor de tooltip op de kaart. */
+export function regioTipHtml(r, c, t) {
+  if (!c) return esc(r.naam)
+  return `<b>${esc(r.naam)}</b> <span class="klein">(${esc(LANDNAAM[r.land] || r.land)})</span><br>${c.hutten} bemande hutten · ${c.ferratas} via ferrata's${t ? ` · ${t.toppen} toppen` : ''}<br><span class="klein">${getalNL(c.ferrataDichtheid)} ferrata's per 1000 km² · klik om te kiezen</span>`
+}
+
+/** Infokaartje onder de regiokeuze. */
+export function regioKaartHtml(r, c, t) {
+  if (!r || !c) return ''
+  return `<div class="regio-info">
+    <div class="cijfers"><span><b>${c.hutten}</b> bemande hutten</span>${c.bivaks ? `<span>${c.bivaks} bivaks</span>` : ''}<span><b>${c.ferratas}</b> via ferrata's</span><span>${t ? `<b>${t.toppen}</b> toppen${t.boven3000 ? `, ${t.boven3000} boven 3000 m` : ''}` : 'toppen tellen…'}</span></div>
+    ${c.ferratas ? `<div class="klein">Ferrata's: ${graadTekst(c.graad)} · ${getalNL(c.ferrataDichtheid)} per 1000 km²</div>` : '<div class="klein">Geen via ferrata\'s (≥ 120 m) in dit gebied: kies Wandelen.</div>'}
+    <div class="bron">OpenStreetMap, binnen ${r.km} km van het midden</div>
+  </div>`
+}
+
+export function planFormulier({ opties, profiel, regios, start, bezig, aantalVoorstellen = 0, land = '', cijfers = null, toppen = null, regioKleur = 'ferrata' }) {
   const type = profiel.modus
+  const landen = [...new Set(regios.map((r) => r.land))].sort((a, b) => (LANDNAAM[a] || a).localeCompare(LANDNAAM[b] || b))
+  const zichtbaar = regios.filter((r) => !land || r.land === land || r.id === opties.regio)
+  const gekozen = regios.find((r) => r.id === opties.regio)
   return `<form id="plan-form" autocomplete="off">
   ${aantalVoorstellen ? `<button type="button" class="terug-link" data-actie="naar-voorstellen">‹ Terug naar de ${aantalVoorstellen} voorstellen</button>` : ''}
   <h2>Maak een tocht</h2>
-  <p class="klein">Elke nacht een andere hut. Je start bij een parkeerplaats, ov-halte of lift. Kies een regio, of klik op de kaart voor een eigen startpunt.</p>
-  <label class="veld"><span>Regio</span><select name="regio">${regios.map((r) => `<option value="${esc(r.id)}" ${r.id === opties.regio && !start ? 'selected' : ''}>${esc(r.naam)}</option>`).join('')}${start ? `<option value="_start" selected>Startpunt: ${esc(start.naam)}</option>` : ''}</select></label>
+  <p class="klein">Elke nacht een andere hut. Je start bij een parkeerplaats, ov-halte of lift. Klik een gebied op de kaart (of kies hieronder), of klik ergens anders op de kaart voor een eigen startpunt.</p>
+  <div class="raster2">
+    <label class="veld"><span>Land</span><select name="land"><option value="">Alle landen</option>${landen.map((l) => `<option value="${l}" ${l === land ? 'selected' : ''}>${esc(LANDNAAM[l] || l)} (${regios.filter((r) => r.land === l).length})</option>`).join('')}</select></label>
+    <label class="veld"><span>Regio</span><select name="regio">${zichtbaar.map((r) => `<option value="${esc(r.id)}" ${r.id === opties.regio && !start ? 'selected' : ''}>${esc(r.naam)}</option>`).join('')}${start ? `<option value="_start" selected>Startpunt: ${esc(start.naam)}</option>` : ''}</select></label>
+  </div>
+  <div class="veld"><span>Kleur gebieden op</span>${keuze('regioKleur', regioKleur, [['gebied', 'Gebied'], ['ferrata', 'Ferrata'], ['hutten', 'Hutten'], ['toppen', 'Toppen']])}</div>
+  ${!start ? regioKaartHtml(gekozen, cijfers, toppen) : ''}
   ${start ? `<p class="klein">Startpunt gekozen op de kaart. <button type="button" class="knop knop--klein knop--ghost" data-actie="start-wis">wissen</button></p>` : ''}
   <div class="raster2">
     <label class="veld"><span>Eerste dag</span><input type="date" name="van" value="${esc(opties.van || '')}"></label>
@@ -455,12 +483,13 @@ export function lagenHtml(lagen, basis) {
 }
 
 /** Vaste, kleine legenda linksonder op de kaart: hutkleuren altijd, routekleuren als er een tocht of voorstellen staan. */
-export function legendaHtml({ hutten = true, ferrata = true, tocht = false, voorstellen = 0 }) {
+export function legendaHtml({ hutten = true, ferrata = true, tocht = false, voorstellen = 0, gebieden = null }) {
   const stip = (k, t) => `<span><i class="stip" style="background:${k}"></i>${t}</span>`
   const regels = []
   if (hutten) regels.push(`${stip(HUT_KLEUR.club, 'clubhut')}${stip(HUT_KLEUR.prive, 'particulier')}${stip(HUT_KLEUR.onbemand, 'onbemand')}`)
   if (ferrata) regels.push(`<span><i class="drie" style="--k:${ferrataKleur(1)}"></i><i class="drie" style="--k:${ferrataKleur(3)}"></i><i class="drie" style="--k:${ferrataKleur(5)}"></i>via ferrata, A → F (zie Lagen)</span>`)
   if (tocht) regels.push(`<span><i class="streep" style="background:#c2582a"></i>route</span><span><i class="streep" style="background:${ferrataKleur(3)}"></i>ferrata (kleur = graad)</span>`)
+  if (gebieden) regels.push(gebieden.wat ? `<span><i class="vlak" style="background:${gebieden.kleur};opacity:.25"></i><i class="vlak" style="background:${gebieden.kleur};opacity:.7"></i>gebied: donkerder = meer ${gebieden.wat} per km² · klik om te kiezen</span>` : '<span>Klik een gebied om te kiezen; gestippeld = waar gezocht wordt</span>')
   if (voorstellen) regels.push(`<span>${VOORSTEL_KLEUR.slice(0, voorstellen).map((k, i) => `<b class="voorstel__nr voorstel__nr--klein" style="background:${k}">${i + 1}</b>`).join('')} voorstellen</span>`)
   return regels.map((r) => `<div>${r}</div>`).join('')
 }
