@@ -78,6 +78,8 @@ export function topUitstappen(g, bron, toppen, p, { maxUren = 4, aantal = 3, min
   for (const t of toppen) {
     if (t.n == null || t.n < 0 || !Number.isFinite(heen.dist[t.n])) continue
     if (t.hoogte != null && t.hoogte > uitsluitenBoven) continue
+    // Eindigt het padennetwerk ver onder de top (geen pad naar de top in OSM), dan is het geen echte top-omweg
+    if (t.hoogte != null && g.ne && t.hoogte - g.ne[t.n] > 80) continue
     const codes = padNaar(g, heen.prev, t.n)
     if (!codes.length) continue
     const s = padStats(g, codes, prof, { extraM: t.gd || 0 })
@@ -87,7 +89,8 @@ export function topUitstappen(g, bron, toppen, p, { maxUren = 4, aantal = 3, min
     const rondUren = s.uren + terug.uren
     if (rondUren > maxUren * 2) continue
     const score = (t.prominent ? 2 : 0) + s.op / 400 + (t.hoogte || 0) / 3000 - rondUren / 3
-    uit.push({ id: t.id, naam: t.naam, hoogte: t.hoogte, lon: t.lon, lat: t.lat, heenUren: s.uren, rondUren, op: s.op + terug.op, maxSac: s.maxSac, maxFerrata: s.maxFerrata, ferrata: s.ferrata, score })
+    const v = g.lonlat(t.n) // knoop op de top in de graaf: via-punt als je de top meeneemt in de etappe
+    uit.push({ id: t.id, naam: t.naam, hoogte: t.hoogte, lon: t.lon, lat: t.lat, via: [+v[0].toFixed(5), +v[1].toFixed(5)], heenUren: s.uren, rondUren, op: s.op + terug.op, maxSac: s.maxSac, maxFerrata: s.maxFerrata, ferrata: s.ferrata, score })
   }
   return uit.sort((a, b) => b.score - a.score).slice(0, aantal)
 }

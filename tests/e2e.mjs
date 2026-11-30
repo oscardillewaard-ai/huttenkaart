@@ -31,7 +31,7 @@ async function nieuwePagina(viewport = { width: 1440, height: 900 }) {
   return p
 }
 
-async function genereer(p, { regio, dagen, modus = 'combi', maxFerrata = '3', vorm = 'lus', van = '2027-09-02' }) {
+async function genereer(p, { regio, dagen, modus = 'combi', maxFerrata = '3', vorm = 'lus', van = '2027-09-02', ferrataKeuze = '1', toppen = '0', asfalt = false }) {
   await p.click('[data-tab="plan"]')
   // Na een eerdere zoekvraag staan de voorstellen er; het formulier gaat open via "Wijzig"
   if (await p.locator('[data-actie="wijzig-criteria"]').count()) await p.click('[data-actie="wijzig-criteria"]')
@@ -41,6 +41,9 @@ async function genereer(p, { regio, dagen, modus = 'combi', maxFerrata = '3', vo
   await p.check(`#plan-form [name=modus][value=${modus}]`, { force: true })
   if (modus !== 'wandel') await p.selectOption('#plan-form [name=maxFerrata]', maxFerrata)
   await p.check(`#plan-form [name=vorm][value=${vorm}]`, { force: true })
+  if (modus === 'combi') await p.selectOption('#plan-form [name=ferrataKeuze]', ferrataKeuze)
+  await p.selectOption('#plan-form [name=toppen]', toppen)
+  await p.setChecked('#plan-form [name=asfaltMijden]', asfalt)
   await p.click('#plan-form button[type=submit]')
   await p.waitForFunction(() => window.__huttenkaart.voorstellen && !document.querySelector('#plan-form button[disabled]'), null, { timeout: 120_000 })
   return p.evaluate(() => window.__huttenkaart.voorstellen)
@@ -255,6 +258,47 @@ const SCENARIO = [
 ]
 const alleen = process.env.ALLEEN
 for (const s of SCENARIO) if (!alleen || s.id.startsWith(alleen)) await scenario(p, s)
+
+// Ferrata-keuze, toppen als omweg en asfalt mijden
+if (!alleen || 'opties'.startsWith(alleen) || alleen === 'rosengarten') {
+  console.log('\nFerrata-keuze, toppen en asfalt')
+  const r = await genereer(p, { regio: 'rosengarten', dagen: 4, ferrataKeuze: '2', toppen: '1', asfalt: true })
+  assert.ok(r.tochten.length >= 1, r.opmerking)
+  for (const t of r.tochten) assert.ok(t.etappes.filter((e) => e.stats.ferrataM >= 120).length >= 2, 'minder dan 2 ferrata-dagen')
+  assert.match(await p.locator('.criteria').innerText(), /≥ 2 ferrata-dagen.*1 top.*asfalt mijden/s)
+  stap('"minstens 2 ferrata-dagen": elk voorstel heeft er ≥ 2; zoekvraag toont ferrata, toppen en asfalt')
+  await p.click('[data-actie="voorstel"][data-i="0"]')
+  await p.waitForSelector('#toast:not([hidden])', { timeout: 120_000 })
+  const melding = await p.locator('#toast').innerText()
+  await p.waitForFunction(() => window.__huttenkaart.berekend, null, { timeout: 120_000 })
+  if (/meegenomen/.test(melding)) {
+    const vias = await p.evaluate(() => Object.values(window.__huttenkaart.huidig.plan.vias || {}).flat().length)
+    assert.ok(vias >= 1)
+    stap(`toppen automatisch: ${melding.replace('Ongedaan maken', '').trim()}`)
+    await p.click('#toast button')
+    await p.waitForFunction(() => window.__huttenkaart.berekend, null, { timeout: 120_000 })
+    stap('automatische top ongedaan gemaakt')
+  } else stap(`toppen automatisch: ${melding} (komt voor)`)
+  const dag = await p.evaluate(() => window.__huttenkaart.berekend.etappes.findIndex((e) => e.toppen?.some((t) => t.via)))
+  if (dag >= 0) {
+    await p.evaluate((i) => window.__huttenkaart.toonEtappe(i), dag)
+    await p.click('#rechts-inhoud [data-actie="top-mee"] >> nth=0')
+    await p.waitForFunction(() => window.__huttenkaart.berekend, null, { timeout: 120_000 })
+    await p.waitForSelector('#rechts-inhoud [data-actie="top-uit"]')
+    stap(`top meegenomen op dag ${dag + 1} via de knop; detail toont "in je tocht"`)
+    await p.click('#rechts-inhoud [data-actie="top-uit"] >> nth=0')
+    await p.waitForFunction(() => window.__huttenkaart.berekend, null, { timeout: 120_000 })
+    await p.waitForSelector('#rechts-inhoud [data-actie="top-mee"]')
+    stap('en weer weggelaten')
+  }
+  const p2 = await genereer(p, { regio: 'rosengarten', dagen: 4, ferrataKeuze: 'nodig', toppen: '0' })
+  assert.ok(p2.tochten.length >= 1, p2.opmerking)
+  stap(`"alleen als het niet anders kan": ${p2.tochten.length} voorstellen, ferrata-dagen ${p2.tochten.map((t) => t.etappes.filter((e) => e.stats.ferrataM >= 120).length).join('/')}`)
+  await p.click('[data-actie="wijzig-criteria"]')
+  await p.selectOption('#plan-form [name=toppen]', '0')
+  await p.selectOption('#plan-form [name=ferrataKeuze]', '1')
+  await p.click('#plan-form [data-actie="naar-voorstellen"]')
+}
 
 // Bewaren na herladen + vergelijken
 console.log('\nOpslag en vergelijken')

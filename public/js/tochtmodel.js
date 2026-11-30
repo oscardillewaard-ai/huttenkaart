@@ -135,6 +135,12 @@ export function berekenTocht(g, data, plan, profiel = STANDAARD_PROFIEL, extra =
       etappe.sneeuw = datum ? sneeuwRisico(etappe.profiel, datum) : null
       const langs = [...new Set(r.codes.map((c) => g.van(c)))]
       etappe.toppen = topUitstappen(g, langs.filter((_, k) => k % 3 === 0), topKand, profiel, { maxUren: 1.25, aantal: 2, minWinst: 100 })
+      // Toppen die je via een via-punt al meeneemt: apart tonen (met "weer weglaten"), niet meer als omweg
+      etappe.toppenMee = (plan.vias?.[i] || []).map((v) => {
+        const t = topKand.find((x) => { const q = g.lonlat(x.n); return Math.abs(q[0] - v[0]) < 1e-4 && Math.abs(q[1] - v[1]) < 1e-4 })
+        return t && { naam: t.naam, hoogte: t.hoogte, lon: t.lon, lat: t.lat, via: v }
+      }).filter(Boolean)
+      etappe.toppen = etappe.toppen.filter((t) => !etappe.toppenMee.some((m) => m.naam === t.naam))
     }
     etappes.push(etappe)
   }

@@ -18,7 +18,11 @@ export function schoonProfiel(p) {
     gezekerd: s.gezekerd !== false,
     liften: !!s.liften,
     wegen: s.wegen !== false,
-    ferrataVoorkeur: Math.min(1.2, Math.max(0.4, getal(s.ferrataVoorkeur, STANDAARD_PROFIEL.ferrataVoorkeur))),
+    asfaltMijden: !!s.asfaltMijden,
+    ferrataKeuze: ['nodig', 'onderweg', '1', '2', '3'].includes(String(s.ferrataKeuze)) ? String(s.ferrataKeuze) : STANDAARD_PROFIEL.ferrataKeuze,
+    toppen: ['0', '1', '2', '3', 'max'].includes(String(s.toppen)) ? String(s.toppen) : STANDAARD_PROFIEL.toppen,
+    // 'alleen als nodig': ferrata telt 3× zo zwaar; bij 1,5 koos de router in de Rosengarten nog de Santner terwijl er een wandelroute is
+    ferrataVoorkeur: String(s.ferrataKeuze) === 'nodig' ? 3 : getal(s.ferrataVoorkeur, STANDAARD_PROFIEL.ferrataVoorkeur) > 1.2 ? STANDAARD_PROFIEL.ferrataVoorkeur : Math.max(0.4, getal(s.ferrataVoorkeur, STANDAARD_PROFIEL.ferrataVoorkeur)),
     tempo: Math.min(1.6, Math.max(0.6, getal(s.tempo, 1))),
   }
 }
